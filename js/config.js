@@ -1,6 +1,9 @@
 // The Chorganiser — family settings.
 // Edit this file to change names or connect Firebase.
 
+// Shown in the account menu so you can check a phone has the latest version.
+export const VERSION = "1.3";
+
 export const KIDS = ["Holly", "Emma", "Ben"];
 export const PARENTS = ["Mum", "Dad"];
 

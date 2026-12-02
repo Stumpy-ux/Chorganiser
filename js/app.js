@@ -1,5 +1,5 @@
 // The Chorganiser — screens.
-import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS } from "./config.js";
+import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { openStore, hashPin } from "./store.js";
 
@@ -264,7 +264,7 @@ function sheetView() {
       <label>Note (optional)<input name="note" placeholder="e.g. Out for dinner"></label>
       <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
   } else if (sh.kind === "account") {
-    inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
+    inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><small>Version ${VERSION}</small><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
       ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>
       <b>Start fresh</b><small>Clears the ladders, log, picks, claims and leave, and starts again from a clean slate.</small>
       <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="reset-open">Start fresh…</button>
