@@ -57,4 +57,5 @@ The Firebase web config isn't a secret; it's meant to live in the page. Access i
 
 ## Good to know
 - The PIN is family-level protection that stops siblings ticking things as each other. It isn't bank-grade security.
+- Start fresh (Mum or Dad): tap your initial at the top right → **Start fresh…**, choose who washes first and who puts away first, type RESET, and tap **Start fresh**. This clears the ladders, log, picks, claims and leave, but PINs stay the same. If you do it by mistake, the same menu has **Undo the last Start fresh**, which brings the old record back.
 - Undo: parents can undo any sign-off, claim, pick or leave. The undo is recorded in the log too.

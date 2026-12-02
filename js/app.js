@@ -123,7 +123,7 @@ function claimRow(ev, c, day) {
   else if (!isParent()) right = `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">Claim</button>`;
   const who = st.pending && !st.done ? `<small>${esc(st.pending.kid)} claimed it — waiting for sign-off</small>` : `<small>${esc(c.desc)}</small>`;
   const parentLog = isParent() && !st.done && !st.pending
-    ? `<div class="chips">${KIDS.map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>` : "";
+    ? `<small>Who did it?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>` : "";
   return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${who}</div>${right}</div>${parentLog}</div>`;
 }
 
