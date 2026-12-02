@@ -234,6 +234,7 @@ function describe(e) {
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
     case "leave": { const f = (k) => nice(k, { weekday: "short", day: "numeric", month: "short" });
       return [e.kid, `Away ${f(e.from)}${e.to !== e.from ? ` – ${f(e.to)}` : ""} (added by ${e.by})`]; }
+    case "reset": return [e.by, `Started fresh — ${e.start?.wash} washing first, ${e.start?.away} putting away first`];
     default: return [e.by, e.type];
   }
 }
@@ -264,7 +265,19 @@ function sheetView() {
       <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
   } else if (sh.kind === "account") {
     inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
-      ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>` : ""}`;
+      ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>
+      <b>Start fresh</b><small>Clears the ladders, log, picks, claims and leave, and starts again from a clean slate.</small>
+      <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="reset-open">Start fresh…</button>
+      ${R.lastReset(S.events) ? `<button class="link" style="color:var(--cream)" data-a="undo" data-id="${R.lastReset(S.events).id}">Undo the last Start fresh (brings the old record back)</button>` : ""}` : ""}`;
+  } else if (sh.kind === "reset") {
+    const pick = (job) => `<div class="chips">${KIDS.map((k) =>
+      `<label class="chip" style="border-color:var(--cream);color:var(--cream)"><input type="radio" name="${job}" value="${k}" required style="width:auto;margin-right:6px">${k}</label>`).join("")}</div>`;
+    inner = `<h2 class="h">Start fresh</h2><form data-f="reset" style="display:grid;gap:12px">
+      <small>Everything recorded so far is cleared from the app. PINs stay the same. You can undo this afterwards from this menu.</small>
+      <b>Who washes first?</b>${pick("wash")}
+      <b>Who puts away first?</b>${pick("away")}
+      <label>Type RESET to confirm<input name="confirm" autocomplete="off" required></label>
+      <button class="btn primary" style="background:var(--cream);color:var(--green)">Start fresh</button></form>`;
   }
   return `<div class="sheet-bg" data-a="close-sheet"><div class="sheet" data-stop>${inner}
     <button class="link" style="color:var(--cream)" data-a="close-sheet">Close</button></div></div>`;
@@ -295,6 +308,7 @@ const actions = {
     return add({ type: "weekend_pick", kid: d.kid, chore: d.chore, weekend: wk, extra: st.hasPicked(d.kid) }); },
   "wk-done": (d) => add({ type: "weekend_done", pickId: d.pick, kid: d.kid, chore: d.chore, weekend: R.weekendKey(today()) }),
   "leave-new": () => { S.sheet = { kind: "leave" }; },
+  "reset-open": () => { S.sheet = { kind: "reset" }; },
   month: (d) => { S.monthOffset += Number(d.v); },
 };
 
@@ -325,6 +339,11 @@ document.addEventListener("submit", async (ev) => {
       if (pins[name] !== h) { S.msg = "Wrong PIN. Mum or Dad can reset it."; return render(); }
     }
     S.me = name; localStorage.setItem("chorganiser:me", name); S.signin = null; S.msg = ""; S.screen = "today";
+  }
+  if (f.dataset.f === "reset") {
+    if (String(data.confirm).trim().toUpperCase() !== "RESET") { alert("Type RESET to confirm."); return; }
+    await add({ type: "reset", start: { wash: data.wash, away: data.away } });
+    S.sheet = null; S.screen = "today";
   }
   if (f.dataset.f === "leave") {
     if (data.to < data.from) { alert("‘To’ is before ‘From’."); return; }

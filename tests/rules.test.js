@@ -116,6 +116,17 @@ test("claim: pending until a parent signs it off", () => {
   assert.ok(s.done); assert.equal(s.pending, undefined);
 });
 
+test("Start fresh hides the old record and sets who's first; undo brings it back", () => {
+  const old = E({ type: "signoff", kid: "Holly", job: "wash", date: "2026-12-01" });
+  const reset = E({ type: "reset", start: { wash: "Ben", away: "Holly" }, date: "2026-12-02" });
+  const ev = R.live([old, reset]);
+  assert.equal(ev.length, 1);
+  const a = R.assignment(ev, "2026-12-02");
+  assert.equal(a.wash, "Ben"); assert.equal(a.away, "Holly");
+  const back = R.live([old, reset, E({ type: "undo", target: reset.id })]);
+  assert.equal(back.length, 1); assert.equal(back[0].id, old.id);
+});
+
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;
