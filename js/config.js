@@ -1,0 +1,42 @@
+// The Chorganiser — family settings.
+// Edit this file to change names or connect Firebase.
+
+export const KIDS = ["Holly", "Emma", "Ben"];
+export const PARENTS = ["Mum", "Dad"];
+
+// Daily dishes jobs. Each has its own ladder.
+export const JOBS = [
+  { id: "wash", name: "Washing", desc: "Wash everything" },
+  { id: "away", name: "Putting away", desc: "Dry or drain, then put away everything" },
+];
+
+// Weekend chores the kids pick from.
+export const WEEKEND_CHORES = [
+  { id: "bathroom", name: "Bathroom", desc: "Shower, bath, wipe down walls" },
+  { id: "toilet", name: "Toilet", desc: "Toilet and toilet walls" },
+  { id: "floors", name: "Floors", desc: "Kitchen, laundry, bathroom, toilet" },
+  { id: "vacuum", name: "Vacuuming", desc: "Whole house" },
+];
+
+// Claim jobs — anyone can take these.
+export const CLAIM_JOBS = [
+  { id: "kitchen_bin", name: "Kitchen bin full", desc: "Empty into the outside bin", where: "today" },
+  { id: "recycling", name: "Inside recycling full", desc: "Empty into the outside recycling bin", where: "today" },
+  { id: "bins_monday", name: "Bins out for Monday", desc: "All inside bins into the outside bin, out to the road", where: "weekend" },
+];
+
+// Any Monday that recycling WAS collected (YYYY-MM-DD). Recycling is every second Monday.
+// Leave as null until you know one — the app will then say "check if it's recycling week".
+export const RECYCLING_MONDAY = null;
+
+// Imbalance flag (parents only): show when one kid has done more than
+// FLAG_SHARE of the last FLAG_WINDOW claim jobs.
+export const FLAG_WINDOW = 10;
+export const FLAG_SHARE = 0.5;
+
+// Firebase settings. Paste yours here (see README). While this is null the app runs
+// in DEMO MODE: everything works, but it's saved on this phone only.
+export const FIREBASE_CONFIG = null;
+
+// Name for this family's data in Firebase (letters/numbers only).
+export const FAMILY_ID = "odonnell";

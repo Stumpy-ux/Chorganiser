@@ -1,0 +1,347 @@
+// The Chorganiser — screens.
+import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS } from "./config.js";
+import * as R from "./rules.js";
+import { openStore, hashPin } from "./store.js";
+
+const $app = document.getElementById("app");
+const S = {
+  store: null, events: [], me: localStorage.getItem("chorganiser:me") || null,
+  screen: "today", sheet: null, signin: null, monthOffset: 0, msg: "",
+};
+const isParent = () => PARENTS.includes(S.me);
+const today = () => R.dateKey();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const time = (ts) => new Date(ts).toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit" });
+const nice = (k, opts = { weekday: "long", day: "numeric", month: "long" }) => R.parseKey(k).toLocaleDateString("en-NZ", opts);
+const jobName = (id) => (JOBS.find((j) => j.id === id) || {}).name || id;
+const choreName = (id) => (WEEKEND_CHORES.find((c) => c.id === id) || {}).name || id;
+const claimName = (id) => (CLAIM_JOBS.find((c) => c.id === id) || {}).name || id;
+const add = (e) => S.store.add({ date: today(), by: S.me, ...e });
+
+// ---------- shell ----------
+function render() {
+  if (!S.store) { $app.innerHTML = `<div class="top"><div class="wordmark">The Chorganiser</div><h1 class="h title">Loading…</h1></div>`; return; }
+  if (!S.me) { $app.innerHTML = signinView(); return; }
+  const views = { today: todayView, weekend: weekendView, leave: leaveView, log: logView };
+  $app.innerHTML = (views[S.screen] || todayView)() + navView() + sheetView();
+}
+
+const header = (title, sub) => `
+  <header class="top">
+    <div class="top-bar"><span class="wordmark">The Chorganiser</span>
+      <button class="me" data-a="account" aria-label="Signed in as ${esc(S.me)}">${esc(S.me[0])}</button></div>
+    <h1 class="h title">${title}</h1><div class="sub">${sub}</div>
+  </header>
+  ${S.store.mode === "demo" ? `<div class="demo">Demo mode — saved on this phone only. Connect Firebase to share between phones.</div>` : ""}`;
+
+const navView = () => `<nav>${["today", "weekend", "leave", "log"].map((s) =>
+  `<button class="${S.screen === s ? "on" : ""}" data-a="go" data-v="${s}">${s}</button>`).join("")}</nav>`;
+
+const av = (name) => `<span class="av">${esc(name[0])}</span>`;
+
+// ---------- sign in ----------
+function signinView() {
+  const si = S.signin;
+  if (si) {
+    return `<header class="top"><div class="wordmark">The Chorganiser</div>
+      <h1 class="h title">${esc(si.name)}</h1><div class="sub">${si.isNew ? "Choose a 4-digit PIN" : "Enter your PIN"}</div></header>
+      <main><form class="card" data-f="pin">
+        <label>PIN<input class="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required autofocus></label>
+        ${si.isNew ? `<label>Again<input class="pin" name="pin2" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>` : ""}
+        ${S.msg ? `<div class="err">${esc(S.msg)}</div>` : ""}
+        <div class="btns"><button type="button" class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="signin-back">Back</button>
+        <button class="btn primary" style="background:var(--cream);color:var(--green)">Sign in</button></div>
+      </form></main>`;
+  }
+  return `<header class="top"><div class="wordmark">The Chorganiser</div><h1 class="h title">Who are you?</h1>
+    <div class="sub">Pick your name, then enter your PIN.</div></header>
+    <main><div class="people">${[...KIDS, ...PARENTS].map((n) =>
+      `<button class="person" data-a="pick-person" data-v="${esc(n)}">${av(n)}${esc(n)}${PARENTS.includes(n) ? "<small>Parent</small>" : ""}</button>`).join("")}</div>
+    <p class="note">Once you’re in, this phone stays signed in as you. Mum or Dad signs off every job.</p></main>`;
+}
+
+// ---------- today ----------
+function statusLine(s) {
+  const by = s.signoff?.by, t = s.signoff && time(s.signoff.ts);
+  switch (s.state) {
+    case "done": return `<div class="status done">✓ Signed off by ${esc(by)} · ${t}</div>`;
+    case "parentdid": return `<div class="status done">✓ ${esc(s.parentDid.by)} did it · ${time(s.parentDid.ts)}</div>`;
+    case "cooked": return `<div class="status info">${esc(s.kid)} cooked dinner — Mum or Dad covers this</div>`;
+    case "cooked_covered": return `<div class="status done">✓ ${esc(s.parentDid.by)} covered — ${esc(s.kid)} cooked</div>`;
+    case "pushed": return `<div class="status todo">Pushed to tomorrow</div>`;
+    default: return `<div class="status todo">To do — Mum or Dad signs off</div>`;
+  }
+}
+
+function roleView(s) {
+  if (!s.kid) return `<div class="panel"><div class="who"><span class="name">Nobody home</span><span class="tag">${esc(s.job.name)}</span></div>
+    <div class="desc">Everyone’s on leave — Mum or Dad.</div></div>`;
+  let actions = "";
+  if (isParent()) {
+    const lastId = (s.signoff || s.parentDid || s.pushed)?.id;
+    if (s.state === "todo" || s.state === "pushed") {
+      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button>
+        <button class="btn outline" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button></div>
+        <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
+        <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button>
+        ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
+    } else if (s.state === "cooked") {
+      actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button></div>`;
+    } else if (lastId) {
+      actions = `<div class="links"><button class="link" data-a="undo" data-id="${lastId}">Undo</button></div>`;
+    }
+  }
+  return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
+    <div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
+}
+
+function dinnerView(ev, day) {
+  const d = R.dinnerToday(ev, day);
+  const thanks = [
+    ...d.cooked.map((e) => `<div class="status info">✓ ${esc(e.kid)} cooked dinner — thanks, ${esc(e.kid)}</div>`),
+    ...d.helped.map((e) => `<div class="status info">✓ ${esc(e.kid)} helped out — thanks, ${esc(e.kid)}</div>`),
+  ].join("");
+  const chips = (type, list) => `<div class="chips">${KIDS.map((k) => {
+    const on = list.find((e) => e.kid === k);
+    return `<button class="chip ${on ? "on" : ""}" data-a="${on ? "undo" : type}" data-id="${on?.id || ""}" data-kid="${k}">${on ? "✓ " : ""}${k}</button>`;
+  }).join("")}</div>`;
+  if (!isParent() && !thanks) return "";
+  return `<section class="card"><h2 class="h">Dinner &amp; help</h2>
+    ${thanks}
+    ${isParent() ? `<div class="panel"><b>Who cooked?</b>${chips("cooked", d.cooked)}<b>Who helped?</b>${chips("helped", d.helped)}</div>
+      <p class="note">If a kid cooks, Mum or Dad takes their wash or put-away tonight. Signing off the cooking counts as their turn.</p>` : ""}
+  </section>`;
+}
+
+function claimRow(ev, c, day) {
+  const st = R.claimStatus(ev, c.id, day);
+  let right = "";
+  if (st.done) right = `<span class="tag">✓ ${esc(st.done.kid)}</span>${isParent() ? ` <button class="link" data-a="undo" data-id="${st.done.id}">Undo</button>` : ""}`;
+  else if (st.pending) right = isParent()
+    ? `<button class="btn primary small" data-a="claim-done" data-job="${c.id}" data-kid="${esc(st.pending.kid)}" data-claim="${st.pending.id}" data-day="${day}">✓ Sign off</button>`
+    : `<span class="tag">${esc(st.pending.kid)}’s on it</span>`;
+  else if (!isParent()) right = `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">Claim</button>`;
+  const who = st.pending && !st.done ? `<small>${esc(st.pending.kid)} claimed it — waiting for sign-off</small>` : `<small>${esc(c.desc)}</small>`;
+  const parentLog = isParent() && !st.done && !st.pending
+    ? `<div class="chips">${KIDS.map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>` : "";
+  return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${who}</div>${right}</div>${parentLog}</div>`;
+}
+
+function flagView(ev) {
+  if (!isParent()) return "";
+  const f = R.imbalance(ev);
+  if (!f.flagged) return "";
+  const others = KIDS.filter((k) => k !== f.top).map((k) => `${k} ${f.tally[k]}`).join(", ");
+  return `<div class="flag">⚑ <span>${esc(f.top)} has done ${f.tally[f.top]} of the last ${f.total} claim jobs. ${esc(others)}. <small>(Only Mum and Dad see this.)</small></span></div>`;
+}
+
+function ladderView(ev, day) {
+  return `<section class="card"><h2 class="h">Next up — ladder</h2>
+    <div class="panel"><div class="ladder">${JOBS.map((j) => `<div><div class="h">${esc(j.name)}</div>${
+      R.ladder(ev, j.id, day).map((k, i) => `<div class="rung ${i === 0 ? "top" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("")}</div>`).join("")}
+    </div></div>
+    <p class="note">Top is next up. If you’re top of both, you do both. Do the job and you drop to the bottom; miss it and you stay at the top.</p>
+  </section>`;
+}
+
+function todayView() {
+  const ev = S.events, day = today();
+  return header("Today", nice(day)) + `<main>
+    <section class="card"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}</section>
+    ${dinnerView(ev, day)}
+    <section class="card"><h2 class="h">Claim jobs — anyone</h2>
+      ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section>
+    ${ladderView(ev, day)}
+  </main>`;
+}
+
+// ---------- weekend ----------
+function weekendView() {
+  const ev = S.events, wk = R.weekendKey(today());
+  const st = R.weekendState(ev, wk);
+  const meKid = KIDS.includes(S.me) ? S.me : null;
+  const orderLine = st.order.map((k) => `${st.hasPicked(k) ? "✓ " : ""}${k}${st.away(k) ? " (away)" : ""}`).join("  →  ");
+  const heading = st.turn ? (st.turn === meKid ? "Your turn to pick" : `${st.turn}’s turn to pick`) : "Everyone has picked";
+  const chores = st.chores.map(({ chore, pick, done }) => {
+    let right = "", extra = "";
+    if (pick) {
+      right = done ? `<div class="status done">✓ ${esc(pick.kid)} · signed off by ${esc(done.by)}</div>`
+        : `<div class="status todo">${esc(pick.kid)} — Mum or Dad signs off</div>`;
+      if (isParent()) extra = done ? `<div class="links"><button class="link" data-a="undo" data-id="${done.id}">Undo sign-off</button></div>`
+        : `<div class="btns"><button class="btn primary" data-a="wk-done" data-pick="${pick.id}" data-kid="${esc(pick.kid)}" data-chore="${chore.id}">✓ Sign off</button></div>
+           <div class="links"><button class="link" data-a="undo" data-id="${pick.id}">Remove pick</button></div>`;
+    } else if (meKid) {
+      const c = R.canPick(ev, wk, meKid, chore.id);
+      right = c.ok ? `<button class="btn primary" data-a="wk-pick" data-chore="${chore.id}">${c.extra ? "Claim" : "Pick"}</button>`
+        : `<div class="status todo">${c.why === "not your turn" ? "Waiting for your turn" : esc(c.why[0].toUpperCase() + c.why.slice(1))}</div>`;
+    } else if (isParent()) {
+      right = `<small>Pick for:</small><div class="chips">${KIDS.map((k) => `<button class="chip" data-a="wk-pick-for" data-chore="${chore.id}" data-kid="${k}">${k}</button>`).join("")}</div>`;
+    }
+    return `<div class="panel"><div class="row"><div class="grow"><b>${esc(chore.name)}</b><small>${esc(chore.desc)}</small></div></div>${right}${extra}</div>`;
+  }).join("");
+  const rec = R.recyclingWeek(wk);
+  const bins = CLAIM_JOBS.find((c) => c.id === "bins_monday");
+  const binsCard = { ...bins, desc: `${bins.desc}. ${rec === null ? "Check if it’s recycling week." : rec ? "Recycling goes out too." : "Not recycling this week."}` };
+  const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
+  return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main>
+    <section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
+      <small>Order rotates every weekend. You can’t pick what you did last weekend.</small></div></section>
+    <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section>
+    <section class="card"><h2 class="h">Weekend chores</h2>${chores}
+      <p class="note">Whatever’s left after everyone picks stays open — anyone can claim it. Going away? Your weekend chore is due before you leave.</p></section>
+  </main>`;
+}
+
+// ---------- leave ----------
+function leaveView() {
+  const ev = S.events, day = today();
+  const base = R.parseKey(day); base.setDate(1); base.setMonth(base.getMonth() + S.monthOffset);
+  const y = base.getFullYear(), m = base.getMonth();
+  const first = (new Date(y, m, 1).getDay() + 6) % 7; // Monday first
+  const n = new Date(y, m + 1, 0).getDate();
+  let cells = Array(first).fill(`<div></div>`);
+  for (let d = 1; d <= n; d++) {
+    const k = R.dateKey(new Date(y, m, d));
+    const away = KIDS.filter((kid) => R.onLeave(ev, kid, k)).map((kid) => kid[0]);
+    cells.push(`<div class="d ${away.length ? "away" : ""} ${k === day ? "today" : ""}">${d}<i>${away.join(" ") || "&nbsp;"}</i></div>`);
+  }
+  const list = R.leaveList(ev, day).map((e) => `<div class="logrow"><div class="grow"><b>${esc(e.kid)}</b><br><small>${esc(e.note || "Away")}</small></div>
+    <time>${e.from === e.to ? nice(e.from, { weekday: "short", day: "numeric", month: "short" }) : `${nice(e.from, { day: "numeric", month: "short" })} – ${nice(e.to, { day: "numeric", month: "short" })}`}</time>
+    ${isParent() ? `<button class="link" data-a="undo" data-id="${e.id}">Remove</button>` : ""}</div>`).join("") || `<small>Nobody’s away.</small>`;
+  return header("Leave", "Who’s away") + `<main>
+    ${isParent() ? `<button class="btn primary" data-a="leave-new">+ Add leave</button>` : ""}
+    <section class="card"><div class="month"><button data-a="month" data-v="-1" aria-label="Previous month" style="color:var(--cream)">‹</button>
+      <h2 class="h" style="font-size:26px">${base.toLocaleDateString("en-NZ", { month: "long", year: "numeric" })}</h2>
+      <button data-a="month" data-v="1" aria-label="Next month" style="color:var(--cream)">›</button></div>
+      <div class="panel"><div class="cal">${"MTWTFSS".split("").map((c) => `<div class="dow">${c}</div>`).join("")}${cells.join("")}</div>
+      <small>Letters show who’s away: ${KIDS.map((k) => `${k[0]} ${k}`).join(" · ")}</small></div></section>
+    <section class="card"><h2 class="h">Coming up</h2><div class="panel">${list}</div>
+      <p class="note">While someone’s away they’re skipped — the next person on the ladder takes the job, and they stay at the top for when they’re back.</p></section>
+  </main>`;
+}
+
+// ---------- log ----------
+function describe(e) {
+  switch (e.type) {
+    case "signoff": return [e.kid, `${jobName(e.job)} — signed off by ${e.by}`];
+    case "parentdid": return [e.by, `${jobName(e.job)} — ${e.kid}’s turn, they stay next`];
+    case "cooked": return [e.kid, "Cooked dinner"];
+    case "helped": return [e.kid, "Helped out"];
+    case "push": return [e.by, `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
+    case "reassign": return [e.by, `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
+    case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
+    case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
+    case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
+    case "leave": { const f = (k) => nice(k, { weekday: "short", day: "numeric", month: "short" });
+      return [e.kid, `Away ${f(e.from)}${e.to !== e.from ? ` – ${f(e.to)}` : ""} (added by ${e.by})`]; }
+    default: return [e.by, e.type];
+  }
+}
+function logView() {
+  const day = today();
+  const groups = R.logGroups(S.events, day);
+  const label = (d) => d === day ? "Today" : d === R.addDays(day, -1) ? "Yesterday" : nice(d, { weekday: "long", day: "numeric", month: "short" });
+  return header("Log", "Who did what") + `<main>${groups.map((g) => `<section class="card"><h2 class="h" style="font-size:26px">${esc(label(g.date))}</h2>
+    <div class="panel">${g.rows.map((e) => { const [who, what] = describe(e);
+      return `<div class="logrow"><div class="grow"><b>${esc(who)}</b><br>${esc(what)}</div><time>${time(e.ts)}</time></div>`; }).join("")}</div></section>`).join("")
+    || `<section class="card"><h2 class="h">Nothing yet</h2><p class="note">Every job signed off shows up here.</p></section>`}</main>`;
+}
+
+// ---------- sheets ----------
+function sheetView() {
+  const sh = S.sheet;
+  if (!sh) return "";
+  let inner = "";
+  if (sh.kind === "reassign") {
+    inner = `<h2 class="h">Give ${esc(jobName(sh.job).toLowerCase())} to</h2><div class="chips">${KIDS.map((k) =>
+      `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reassign-to" data-job="${sh.job}" data-kid="${k}">${k}</button>`).join("")}</div>`;
+  } else if (sh.kind === "leave") {
+    inner = `<h2 class="h">Add leave</h2><form data-f="leave" style="display:grid;gap:12px">
+      <label>Who<select name="kid">${KIDS.map((k) => `<option>${k}</option>`).join("")}</select></label>
+      <label>From<input type="date" name="from" value="${today()}" required></label>
+      <label>To<input type="date" name="to" value="${today()}" required></label>
+      <label>Note (optional)<input name="note" placeholder="e.g. Out for dinner"></label>
+      <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
+  } else if (sh.kind === "account") {
+    inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
+      ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>` : ""}`;
+  }
+  return `<div class="sheet-bg" data-a="close-sheet"><div class="sheet" data-stop>${inner}
+    <button class="link" style="color:var(--cream)" data-a="close-sheet">Close</button></div></div>`;
+}
+
+// ---------- actions ----------
+const actions = {
+  go: (d) => { S.screen = d.v; window.scrollTo(0, 0); },
+  account: () => { S.sheet = { kind: "account" }; },
+  "close-sheet": () => { S.sheet = null; },
+  signout: () => { localStorage.removeItem("chorganiser:me"); S.me = null; S.sheet = null; },
+  "reset-pin": async (d) => { if (confirm(`Reset ${d.v}'s PIN? They'll choose a new one next time.`)) await S.store.clearPin(d.v); S.sheet = null; },
+  "pick-person": async (d) => { const pins = await S.store.getPins(); S.signin = { name: d.v, isNew: !pins[d.v] }; S.msg = ""; },
+  "signin-back": () => { S.signin = null; S.msg = ""; },
+  signoff: (d) => add({ type: "signoff", kid: d.kid, job: d.job }),
+  parentdid: (d) => add({ type: "parentdid", kid: d.kid, job: d.job }),
+  push: (d) => add({ type: "push", kid: d.kid, job: d.job }),
+  reassign: (d) => { S.sheet = { kind: "reassign", job: d.job }; },
+  "reassign-to": (d) => { S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid }); },
+  undo: (d) => d.id && add({ type: "undo", target: d.id }),
+  cooked: (d) => add({ type: "cooked", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
+  helped: (d) => add({ type: "helped", kid: d.kid }),
+  claim: (d) => add({ type: "claim", job: d.job, kid: S.me, date: d.day }),
+  "claim-done": (d) => add({ type: "claim_done", job: d.job, kid: d.kid, claimId: d.claim || null, date: d.day }),
+  "wk-pick": (d) => { const wk = R.weekendKey(today()); const c = R.canPick(S.events, wk, S.me, d.chore);
+    if (c.ok) return add({ type: "weekend_pick", kid: S.me, chore: d.chore, weekend: wk, extra: c.extra }); },
+  "wk-pick-for": (d) => { const wk = R.weekendKey(today()); const st = R.weekendState(S.events, wk);
+    return add({ type: "weekend_pick", kid: d.kid, chore: d.chore, weekend: wk, extra: st.hasPicked(d.kid) }); },
+  "wk-done": (d) => add({ type: "weekend_done", pickId: d.pick, kid: d.kid, chore: d.chore, weekend: R.weekendKey(today()) }),
+  "leave-new": () => { S.sheet = { kind: "leave" }; },
+  month: (d) => { S.monthOffset += Number(d.v); },
+};
+
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-a]");
+  if (!el) return;
+  if (el.dataset.a === "close-sheet" && ev.target.closest("[data-stop]") && !ev.target.closest('button[data-a="close-sheet"]')) return;
+  const fn = actions[el.dataset.a];
+  if (!fn) return;
+  ev.preventDefault();
+  el.disabled = true;
+  try { await fn(el.dataset); } catch (e) { console.error(e); alert("Something went wrong saving that. Check your connection and try again."); }
+  render();
+});
+
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target; ev.preventDefault();
+  const data = Object.fromEntries(new FormData(f));
+  if (f.dataset.f === "pin") {
+    const { name, isNew } = S.signin;
+    if (!/^\d{4}$/.test(data.pin)) { S.msg = "PIN is 4 numbers."; return render(); }
+    const h = await hashPin(name, data.pin);
+    if (isNew) {
+      if (data.pin !== data.pin2) { S.msg = "Those PINs don’t match."; return render(); }
+      await S.store.setPin(name, h);
+    } else {
+      const pins = await S.store.getPins();
+      if (pins[name] !== h) { S.msg = "Wrong PIN. Mum or Dad can reset it."; return render(); }
+    }
+    S.me = name; localStorage.setItem("chorganiser:me", name); S.signin = null; S.msg = ""; S.screen = "today";
+  }
+  if (f.dataset.f === "leave") {
+    if (data.to < data.from) { alert("‘To’ is before ‘From’."); return; }
+    await add({ type: "leave", kid: data.kid, from: data.from, to: data.to, note: data.note || "" });
+    S.sheet = null;
+  }
+  render();
+});
+
+// Re-render at midnight so "today" rolls over.
+let lastDay = today();
+setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
+
+(async () => {
+  render();
+  S.store = await openStore();
+  S.store.subscribe((events) => { S.events = R.live(events); render(); });
+  render();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+})();

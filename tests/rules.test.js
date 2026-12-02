@@ -1,0 +1,138 @@
+// Run with: node tests/rules.test.js
+import assert from "node:assert/strict";
+import * as R from "../js/rules.js";
+
+let id = 0, ts = 0;
+const E = (o) => ({ id: `e${++id}`, ts: ++ts, ...o });
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test("seed ladders are offset so nobody starts on both", () => {
+  const a = R.assignment([], "2026-12-03");
+  assert.notEqual(a.wash, a.away);
+});
+
+test("sign-off drops a kid to the bottom of that ladder only", () => {
+  const ev = [E({ type: "signoff", kid: "Holly", job: "wash", date: "2026-12-03" })];
+  assert.equal(R.ladder(ev, "wash", "2026-12-03").at(-1), "Holly");
+  assert.deepEqual(R.ladder(ev, "away", "2026-12-03"), R.ladder([], "away", "2026-12-03"));
+});
+
+test("missed job: kid stays top and holds it again tomorrow", () => {
+  const a1 = R.assignment([], "2026-12-03");
+  const a2 = R.assignment([], "2026-12-04");
+  assert.equal(a1.wash, a2.wash);
+});
+
+test("parent 'I did it' does not move the kid", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const ev = [E({ type: "parentdid", kid, job: "wash", date: day, by: "Dad" })];
+  assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
+  assert.equal(R.jobStatus(ev, day)[0].state, "parentdid");
+});
+
+test("cooking counts as the cook's turn for the job they held", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const ev = [E({ type: "cooked", kid, date: day, jobs: R.jobsHeld([], kid, day), by: "Mum" })];
+  assert.equal(R.ladder(ev, "wash", day).at(-1), kid);
+  assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
+});
+
+test("leave skips a kid; they stay top for when they're back", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const ev = [E({ type: "leave", kid, from: day, to: day, date: day })];
+  assert.notEqual(R.assignment(ev, day).wash, kid);
+  assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
+});
+
+test("reassign overrides the ladder for that day only", () => {
+  const day = "2026-12-03";
+  const ev = [E({ type: "reassign", job: "wash", date: day, to: "Ben" })];
+  assert.equal(R.assignment(ev, day).wash, "Ben");
+  assert.equal(R.assignment(ev, "2026-12-04").wash, R.assignment([], "2026-12-04").wash);
+});
+
+test("same kid can hold both jobs", () => {
+  // Make Emma and Ben have done both jobs recently; Holly never -> Holly tops both
+  const ev = [
+    E({ type: "signoff", kid: "Emma", job: "wash", date: "2026-12-01" }),
+    E({ type: "signoff", kid: "Ben", job: "wash", date: "2026-12-02" }),
+    E({ type: "signoff", kid: "Emma", job: "away", date: "2026-12-01" }),
+    E({ type: "signoff", kid: "Ben", job: "away", date: "2026-12-02" }),
+  ];
+  const a = R.assignment(ev, "2026-12-03");
+  assert.equal(a.wash, "Holly"); assert.equal(a.away, "Holly");
+});
+
+test("undo removes an event", () => {
+  const s = E({ type: "signoff", kid: "Holly", job: "wash", date: "2026-12-03" });
+  const ev = R.live([s, E({ type: "undo", target: s.id })]);
+  assert.equal(ev.length, 0);
+});
+
+test("weekend: pick order rotates each weekend", () => {
+  const a = R.pickOrder("2026-12-05"), b = R.pickOrder("2026-12-12");
+  assert.notDeepEqual(a, b);
+  assert.deepEqual([...a].sort(), [...b].sort());
+});
+
+test("weekend key: weekdays look ahead, Sunday looks back", () => {
+  assert.equal(R.weekendKey("2026-12-03"), "2026-12-05"); // Thu
+  assert.equal(R.weekendKey("2026-12-06"), "2026-12-05"); // Sun
+});
+
+test("weekend: can't pick last weekend's chore, must wait turn, leftovers open", () => {
+  const wk = "2026-12-12", prev = "2026-12-05";
+  const order = R.pickOrder(wk);
+  const ev = [E({ type: "weekend_pick", kid: order[0], chore: "toilet", weekend: prev, date: prev })];
+  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);
+  assert.equal(R.canPick(ev, wk, order[1], "bathroom").why, "not your turn");
+  assert.equal(R.canPick(ev, wk, order[0], "bathroom").ok, true);
+  const all = [...ev,
+    E({ type: "weekend_pick", kid: order[0], chore: "bathroom", weekend: wk }),
+    E({ type: "weekend_pick", kid: order[1], chore: "floors", weekend: wk }),
+    E({ type: "weekend_pick", kid: order[2], chore: "vacuum", weekend: wk })];
+  const left = R.canPick(all, wk, order[1], "toilet");
+  assert.equal(left.ok, true); assert.equal(left.extra, true);
+});
+
+test("imbalance flag: one kid doing most claim jobs", () => {
+  const ev = [];
+  for (let i = 0; i < 7; i++) ev.push(E({ type: "claim_done", job: "kitchen_bin", kid: "Holly", date: "2026-12-01" }));
+  ev.push(E({ type: "claim_done", job: "recycling", kid: "Emma", date: "2026-12-01" }));
+  ev.push(E({ type: "claim_done", job: "recycling", kid: "Ben", date: "2026-12-01" }));
+  const f = R.imbalance(ev);
+  assert.equal(f.flagged, true); assert.equal(f.top, "Holly"); assert.equal(f.tally.Holly, 7);
+});
+
+test("claim: pending until a parent signs it off", () => {
+  const c = E({ type: "claim", job: "recycling", kid: "Ben", date: "2026-12-03" });
+  assert.ok(R.claimStatus([c], "recycling", "2026-12-03").pending);
+  const d = E({ type: "claim_done", job: "recycling", kid: "Ben", date: "2026-12-03", claimId: c.id });
+  const s = R.claimStatus([c, d], "recycling", "2026-12-03");
+  assert.ok(s.done); assert.equal(s.pending, undefined);
+});
+
+// Long-run check: everyone reliable for 90 days -> even split, no doubles.
+test("90 reliable days: even split and no doubles", () => {
+  let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;
+  let day = "2026-12-01";
+  for (let i = 0; i < 90; i++) {
+    const a = R.assignment(ev, day);
+    if (a.wash === a.away) doubles++;
+    for (const job of ["wash", "away"]) { ev.push(E({ type: "signoff", kid: a[job], job, date: day })); done[a[job]]++; }
+    day = R.addDays(day, 1);
+  }
+  assert.equal(doubles, 0);
+  assert.deepEqual(Object.values(done), [60, 60, 60]);
+});
+
+let fail = 0;
+for (const [n, fn] of tests) {
+  try { fn(); console.log("ok   ", n); } catch (e) { fail++; console.log("FAIL ", n, "\n     ", e.message); }
+}
+console.log(`\n${tests.length - fail}/${tests.length} passed`);
+process.exit(fail ? 1 : 0);
