@@ -36,7 +36,14 @@ export const FLAG_SHARE = 0.5;
 
 // Firebase settings. Paste yours here (see README). While this is null the app runs
 // in DEMO MODE: everything works, but it's saved on this phone only.
-export const FIREBASE_CONFIG = null;
+export const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDm8x7-Hio4VeVrGlVwkwdSqLgSQN7DkU8",
+  authDomain: "chorganiser-3ea1a.firebaseapp.com",
+  projectId: "chorganiser-3ea1a",
+  storageBucket: "chorganiser-3ea1a.firebasestorage.app",
+  messagingSenderId: "185579659145",
+  appId: "1:185579659145:web:647ac95262b95252c14b58",
+};
 
 // Name for this family's data in Firebase (letters/numbers only).
 export const FAMILY_ID = "odonnell";
