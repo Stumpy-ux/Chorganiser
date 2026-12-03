@@ -135,7 +135,8 @@ function repeatClaimRow(ev, c, day) {
   const pending = ev.filter((e) => e.type === "claim" && e.job === c.id && e.date === day && !doneClaims.has(e.id));
   const doneList = done.map((d) => `<div class="status done">✓ ${esc(d.kid)} · ${time(d.ts)}${isParent() ? ` <button class="link" style="color:var(--cream)" data-a="undo" data-id="${d.id}">Undo</button>` : ""}</div>`).join("");
   const pendList = pending.map((p) => isParent()
-    ? `<div class="row"><div class="grow"><small>${esc(p.kid)} says they did one</small></div><button class="btn primary small" data-a="claim-done" data-job="${c.id}" data-kid="${esc(p.kid)}" data-claim="${p.id}" data-day="${day}">✓ Sign off</button></div>`
+    ? `<small>${esc(p.kid)} says they did one</small><div class="btns"><button class="btn primary" data-a="claim-done" data-job="${c.id}" data-kid="${esc(p.kid)}" data-claim="${p.id}" data-day="${day}">✓ Sign off</button>
+      <button class="btn outline" data-a="undo" data-id="${p.id}">Decline</button></div>`
     : `<div class="status todo">${esc(p.kid)} — waiting for sign-off</div>`).join("");
   const action = isParent()
     ? `<small>Who did one?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>`
@@ -149,14 +150,15 @@ function claimRow(ev, c, day) {
   const st = R.claimStatus(ev, c.id, day);
   let right = "";
   if (st.done) right = `<span class="tag">✓ ${esc(st.done.kid)}</span>${isParent() ? ` <button class="link" data-a="undo" data-id="${st.done.id}">Undo</button>` : ""}`;
-  else if (st.pending) right = isParent()
-    ? `<button class="btn primary small" data-a="claim-done" data-job="${c.id}" data-kid="${esc(st.pending.kid)}" data-claim="${st.pending.id}" data-day="${day}">✓ Sign off</button>`
-    : `<span class="tag">${esc(st.pending.kid)}’s on it</span>`;
-  else if (!isParent()) right = `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">Claim</button>`;
+  else if (st.pending && !isParent()) right = `<span class="tag">${esc(st.pending.kid)}’s on it</span>`;
+  else if (!st.pending && !isParent()) right = `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">Claim</button>`;
+  const decide = isParent() && st.pending && !st.done
+    ? `<div class="btns"><button class="btn primary" data-a="claim-done" data-job="${c.id}" data-kid="${esc(st.pending.kid)}" data-claim="${st.pending.id}" data-day="${day}">✓ Sign off</button>
+       <button class="btn outline" data-a="undo" data-id="${st.pending.id}">Decline</button></div>` : "";
   const who = st.pending && !st.done ? `<small>${esc(st.pending.kid)} claimed it — waiting for sign-off</small>` : `<small>${esc(c.desc)}</small>`;
   const parentLog = isParent() && !st.done && !st.pending
     ? `<small>Who did it?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>` : "";
-  return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${who}</div>${right}</div>${parentLog}</div>`;
+  return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${who}</div>${right}</div>${decide}${parentLog}</div>`;
 }
 
 function flagView(ev) {
