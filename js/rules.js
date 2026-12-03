@@ -26,8 +26,12 @@ export const live = (events) => {
 export const lastReset = (ev) => ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop() || null;
 
 // ---------- leave ----------
-export const onLeave = (ev, kid, day) =>
-  ev.some((e) => e.type === "leave" && e.kid === kid && e.from <= day && day <= e.to);
+// Leave can be All day, Morning, Afternoon or Evening.
+// For the dishes only All day and Evening count; for weekend chores only All day counts.
+export const BLOCKS = { all: "All day", morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
+const blockCounts = { dishes: ["all", "evening"], allday: ["all"], any: ["all", "morning", "afternoon", "evening"] };
+export const onLeave = (ev, kid, day, mode = "dishes") =>
+  ev.some((e) => e.type === "leave" && e.kid === kid && e.from <= day && day <= e.to && blockCounts[mode].includes(e.block || "all"));
 
 // Kids ask for leave; it only counts once Mum or Dad approve it (which creates a "leave" event).
 export const leaveRequests = (ev) =>
@@ -109,6 +113,9 @@ export const jobsHeld = (ev, kid, day) => {
   return JOBS.filter((j) => who[j.id] === kid).map((j) => j.id);
 };
 
+// Extra loads of dishes Mum or Dad do outside the ladder (e.g. a lunchtime load). Logged, ladder unaffected.
+export const extraLoads = (ev, day) => ev.filter((e) => e.type === "extra_dishes" && e.date === day).sort((a, b) => a.ts - b.ts);
+
 // ---------- dinner & help ----------
 export const dinnerToday = (ev, day) => ({
   cooked: ev.filter((e) => e.type === "cooked" && e.date === day),
@@ -158,7 +165,7 @@ export const weekendState = (ev, wk) => {
   const picks = weekendPicks(ev, wk);
   const prev = weekendPicks(ev, addDays(wk, -7));
   const order = pickOrder(wk);
-  const away = (k) => onLeave(ev, k, wk) && onLeave(ev, k, addDays(wk, 1));
+  const away = (k) => onLeave(ev, k, wk, "allday") && onLeave(ev, k, addDays(wk, 1), "allday");
   const hasPicked = (k) => picks.some((p) => p.kid === k && !p.extra);
   const turn = order.find((k) => !hasPicked(k) && !away(k)) || null; // null = everyone has picked
   const chores = WEEKEND_CHORES.map((c) => {
@@ -193,7 +200,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset"]);
+  const shown = new Set(["signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "extra_dishes"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {

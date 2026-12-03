@@ -140,6 +140,23 @@ test("leave request only counts once approved; decline clears it", () => {
   assert.equal(R.leaveRequests([req, no]).length, 0);
 });
 
+test("leave blocks: morning doesn't skip dishes, evening does", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const morning = E({ type: "leave", kid, from: day, to: day, block: "morning", date: day });
+  assert.equal(R.assignment([morning], day).wash, kid);
+  const evening = E({ type: "leave", kid, from: day, to: day, block: "evening", date: day });
+  assert.notEqual(R.assignment([evening], day).wash, kid);
+});
+
+test("extra loads by parents don't move the ladder", () => {
+  const day = "2026-12-03";
+  const before = R.assignment([], "2026-12-04");
+  const ev = [E({ type: "extra_dishes", kid: "Mum", date: day })];
+  assert.deepEqual(R.assignment(ev, "2026-12-04"), before);
+  assert.equal(R.extraLoads(ev, day).length, 1);
+});
+
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;
