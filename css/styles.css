@@ -153,6 +153,10 @@ nav button.on::before { background: var(--cream); }
   main:not(.cols3) { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
   .col { display: grid; gap: 20px; align-content: start; }
   .col.span2 { grid-column: span 2; }
+  /* Today: Dishes and Claim jobs full height; Dinner & help and Ladder share the third column equally. */
+  main.today { align-items: stretch; }
+  main.today .col { grid-auto-rows: 1fr; }
+  main.today .col > .card { height: 100%; align-content: start; }
   .full { display: block; grid-column: 1 / -1; }
   .full .card { grid-template-columns: 1fr auto; align-items: center; }
   .full .card .panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

@@ -196,12 +196,13 @@ function todayView() {
     <b>${(() => { const who = [...new Set(waiting.map((r) => r.kid))];
       return `${esc(who.join(" and "))} ${who.length === 1 ? "has" : "have"} asked for leave (${waiting.length} request${waiting.length === 1 ? "" : "s"}).`; })()}</b>
     <button class="btn primary" data-a="go" data-v="leave">Review on the Leave screen</button></div></section>` : "";
-  return header("Today", nice(day)) + `<main class="cols3">${nudge ? `<div class="full">${nudge}</div>` : ""}
-    <div class="col"><section class="card"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}${extraView(ev, day)}</section></div>
-    <div class="col">${dinnerView(ev, day)}
-    <section class="card"><h2 class="h">Claim jobs — anyone</h2>
+  // Desktop: Dishes | Claim jobs | Dinner & help stacked on the Ladder. Phones keep the order set by "order".
+  return header("Today", nice(day)) + `<main class="cols3 today">${nudge ? `<div class="full">${nudge}</div>` : ""}
+    <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}${extraView(ev, day)}</section></div>
+    <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
       ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section></div>
-    <div class="col">${ladderView(ev, day)}</div>
+    <div class="col stack">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
+      ${ladderView(ev, day).replace('<section class="card">', '<section class="card" style="order:4">')}</div>
   </main>`;
 }
 
