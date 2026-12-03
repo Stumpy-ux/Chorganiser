@@ -365,6 +365,7 @@ function sheetView() {
       <small>Everything recorded so far is cleared from the app. PINs stay the same. You can undo this afterwards from this menu.</small>
       <b>Who washes first?</b>${pick("wash")}
       <b>Who puts away first?</b>${pick("away")}
+      <small>Pick a different person for each, so the two ladders stay out of step.</small>
       <label>Type RESET to confirm<input name="confirm" autocomplete="off" required></label>
       <button class="btn primary" style="background:var(--cream);color:var(--green)">Start fresh</button></form>`;
   }
@@ -440,6 +441,7 @@ document.addEventListener("submit", async (ev) => {
   }
   if (f.dataset.f === "reset") {
     if (String(data.confirm).trim().toUpperCase() !== "RESET") { alert("Type RESET to confirm."); return; }
+    if (data.wash === data.away) { alert("Pick different people to go first on washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
     await add({ type: "reset", start: { wash: data.wash, away: data.away } });
     S.sheet = null; S.screen = "today";
   }
