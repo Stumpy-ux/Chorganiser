@@ -127,6 +127,19 @@ test("Start fresh hides the old record and sets who's first; undo brings it back
   assert.equal(back.length, 1); assert.equal(back[0].id, old.id);
 });
 
+test("leave request only counts once approved; decline clears it", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const req = E({ type: "leave_request", kid, from: day, to: day, date: day });
+  assert.equal(R.leaveRequests([req]).length, 1);
+  assert.equal(R.assignment([req], day).wash, kid); // not approved yet -> still on
+  const ok = E({ type: "leave", kid, from: day, to: day, requestId: req.id, date: day });
+  assert.equal(R.leaveRequests([req, ok]).length, 0);
+  assert.notEqual(R.assignment([req, ok], day).wash, kid);
+  const no = E({ type: "leave_decline", kid, requestId: req.id, date: day });
+  assert.equal(R.leaveRequests([req, no]).length, 0);
+});
+
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;

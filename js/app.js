@@ -138,7 +138,7 @@ function flagView(ev) {
 function ladderView(ev, day) {
   return `<section class="card"><h2 class="h">Next up — ladder</h2>
     <div class="panel"><div class="ladder">${JOBS.map((j) => `<div><div class="h">${esc(j.name)}</div>${
-      R.ladder(ev, j.id, day).map((k, i) => `<div class="rung ${i === 0 ? "top" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("")}</div>`).join("")}
+      R.ladder(ev, j.id, day).map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("")}</div>`).join("")}
     </div></div>
     <p class="note">Top is next up. If you’re top of both, you do both. Do the job and you drop to the bottom; miss it and you stay at the top.</p>
   </section>`;
@@ -146,7 +146,11 @@ function ladderView(ev, day) {
 
 function todayView() {
   const ev = S.events, day = today();
-  return header("Today", nice(day)) + `<main>
+  const waiting = isParent() ? R.leaveRequests(ev) : [];
+  const nudge = waiting.length ? `<section class="card"><h2 class="h">Leave requests</h2><div class="panel">
+    <b>${waiting.map((r) => esc(r.kid)).join(", ")} ${waiting.length === 1 ? "has" : "have"} asked for leave.</b>
+    <button class="btn primary" data-a="go" data-v="leave">Review on the Leave screen</button></div></section>` : "";
+  return header("Today", nice(day)) + `<main>${nudge}
     <section class="card"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}</section>
     ${dinnerView(ev, day)}
     <section class="card"><h2 class="h">Claim jobs — anyone</h2>
@@ -208,8 +212,16 @@ function leaveView() {
   const list = R.leaveList(ev, day).map((e) => `<div class="logrow"><div class="grow"><b>${esc(e.kid)}</b><br><small>${esc(e.note || "Away")}</small></div>
     <time>${e.from === e.to ? nice(e.from, { weekday: "short", day: "numeric", month: "short" }) : `${nice(e.from, { day: "numeric", month: "short" })} – ${nice(e.to, { day: "numeric", month: "short" })}`}</time>
     ${isParent() ? `<button class="link" data-a="undo" data-id="${e.id}">Remove</button>` : ""}</div>`).join("") || `<small>Nobody’s away.</small>`;
+  const span = (e) => e.from === e.to ? nice(e.from, { weekday: "short", day: "numeric", month: "short" })
+    : `${nice(e.from, { day: "numeric", month: "short" })} – ${nice(e.to, { day: "numeric", month: "short" })}`;
+  const reqs = R.leaveRequests(ev).filter((r) => isParent() || r.kid === S.me);
+  const reqList = reqs.map((r) => `<div class="panel"><div class="row"><div class="grow"><b>${esc(r.kid)}</b><small>${esc(r.note || "Away")} · ${span(r)}</small></div></div>
+    ${isParent() ? `<div class="btns"><button class="btn primary" data-a="leave-approve" data-id="${r.id}">✓ Approve</button>
+      <button class="btn outline" data-a="leave-decline" data-id="${r.id}">Decline</button></div>`
+    : `<div class="status todo">Waiting for Mum or Dad to approve</div><div class="links"><button class="link" data-a="undo" data-id="${r.id}">Cancel request</button></div>`}</div>`).join("");
   return header("Leave", "Who’s away") + `<main>
-    ${isParent() ? `<button class="btn primary" data-a="leave-new">+ Add leave</button>` : ""}
+    <button class="btn primary" data-a="leave-new">${isParent() ? "+ Add leave" : "+ Ask for leave"}</button>
+    ${reqs.length ? `<section class="card"><h2 class="h">${isParent() ? "Leave requests" : "Your requests"}</h2>${reqList}</section>` : ""}
     <section class="card"><div class="month"><button data-a="month" data-v="-1" aria-label="Previous month" style="color:var(--cream)">‹</button>
       <h2 class="h" style="font-size:26px">${base.toLocaleDateString("en-NZ", { month: "long", year: "numeric" })}</h2>
       <button data-a="month" data-v="1" aria-label="Next month" style="color:var(--cream)">›</button></div>
@@ -233,7 +245,10 @@ function describe(e) {
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
     case "leave": { const f = (k) => nice(k, { weekday: "short", day: "numeric", month: "short" });
-      return [e.kid, `Away ${f(e.from)}${e.to !== e.from ? ` – ${f(e.to)}` : ""} (added by ${e.by})`]; }
+      return [e.kid, `Away ${f(e.from)}${e.to !== e.from ? ` – ${f(e.to)}` : ""} (${e.requestId ? "approved" : "added"} by ${e.by})`]; }
+    case "leave_request": { const f = (k) => nice(k, { weekday: "short", day: "numeric", month: "short" });
+      return [e.kid, `Asked for leave ${f(e.from)}${e.to !== e.from ? ` – ${f(e.to)}` : ""}`]; }
+    case "leave_decline": return [e.kid, `Leave request declined by ${e.by}`];
     case "reset": return [e.by, `Started fresh — ${e.start?.wash} washing first, ${e.start?.away} putting away first`];
     default: return [e.by, e.type];
   }
@@ -257,12 +272,13 @@ function sheetView() {
     inner = `<h2 class="h">Give ${esc(jobName(sh.job).toLowerCase())} to</h2><div class="chips">${KIDS.map((k) =>
       `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reassign-to" data-job="${sh.job}" data-kid="${k}">${k}</button>`).join("")}</div>`;
   } else if (sh.kind === "leave") {
-    inner = `<h2 class="h">Add leave</h2><form data-f="leave" style="display:grid;gap:12px">
-      <label>Who<select name="kid">${KIDS.map((k) => `<option>${k}</option>`).join("")}</select></label>
+    inner = `<h2 class="h">${isParent() ? "Add leave" : "Ask for leave"}</h2><form data-f="leave" style="display:grid;gap:12px">
+      ${isParent() ? `<label>Who<select name="kid">${KIDS.map((k) => `<option>${k}</option>`).join("")}</select></label>`
+        : `<small>Mum or Dad will see your request and approve it.</small>`}
       <label>From<input type="date" name="from" value="${today()}" required></label>
       <label>To<input type="date" name="to" value="${today()}" required></label>
       <label>Note (optional)<input name="note" placeholder="e.g. Out for dinner"></label>
-      <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
+      <button class="btn primary" style="background:var(--cream);color:var(--green)">${isParent() ? "Save" : "Send request"}</button></form>`;
   } else if (sh.kind === "account") {
     inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><small>Version ${VERSION}</small><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
       ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>
@@ -309,6 +325,10 @@ const actions = {
   "wk-done": (d) => add({ type: "weekend_done", pickId: d.pick, kid: d.kid, chore: d.chore, weekend: R.weekendKey(today()) }),
   "leave-new": () => { S.sheet = { kind: "leave" }; },
   "reset-open": () => { S.sheet = { kind: "reset" }; },
+  "leave-approve": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
+    return add({ type: "leave", kid: r.kid, from: r.from, to: r.to, note: r.note || "", requestId: r.id }); },
+  "leave-decline": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
+    return add({ type: "leave_decline", kid: r.kid, requestId: r.id }); },
   month: (d) => { S.monthOffset += Number(d.v); },
 };
 
@@ -347,7 +367,8 @@ document.addEventListener("submit", async (ev) => {
   }
   if (f.dataset.f === "leave") {
     if (data.to < data.from) { alert("‘To’ is before ‘From’."); return; }
-    await add({ type: "leave", kid: data.kid, from: data.from, to: data.to, note: data.note || "" });
+    if (isParent()) await add({ type: "leave", kid: data.kid, from: data.from, to: data.to, note: data.note || "" });
+    else await add({ type: "leave_request", kid: S.me, from: data.from, to: data.to, note: data.note || "" });
     S.sheet = null;
   }
   render();

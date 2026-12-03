@@ -29,6 +29,12 @@ export const lastReset = (ev) => ev.filter((e) => e.type === "reset").sort((a, b
 export const onLeave = (ev, kid, day) =>
   ev.some((e) => e.type === "leave" && e.kid === kid && e.from <= day && day <= e.to);
 
+// Kids ask for leave; it only counts once Mum or Dad approve it (which creates a "leave" event).
+export const leaveRequests = (ev) =>
+  ev.filter((e) => e.type === "leave_request" &&
+    !ev.some((x) => (x.type === "leave" || x.type === "leave_decline") && x.requestId === e.id))
+    .sort((a, b) => a.from.localeCompare(b.from));
+
 export const leaveList = (ev, fromDay) =>
   ev.filter((e) => e.type === "leave" && e.to >= fromDay).sort((a, b) => a.from.localeCompare(b.from));
 
@@ -187,7 +193,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "reset"]);
+  const shown = new Set(["signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {
