@@ -128,7 +128,24 @@ function dinnerView(ev, day) {
   </section>`;
 }
 
+// Jobs that can happen several times a day (laundry loads, towels): every one gets logged.
+function repeatClaimRow(ev, c, day) {
+  const done = ev.filter((e) => e.type === "claim_done" && e.job === c.id && e.date === day).sort((a, b) => a.ts - b.ts);
+  const doneClaims = new Set(done.map((d) => d.claimId).filter(Boolean));
+  const pending = ev.filter((e) => e.type === "claim" && e.job === c.id && e.date === day && !doneClaims.has(e.id));
+  const doneList = done.map((d) => `<div class="status done">✓ ${esc(d.kid)} · ${time(d.ts)}${isParent() ? ` <button class="link" style="color:var(--cream)" data-a="undo" data-id="${d.id}">Undo</button>` : ""}</div>`).join("");
+  const pendList = pending.map((p) => isParent()
+    ? `<div class="row"><div class="grow"><small>${esc(p.kid)} says they did one</small></div><button class="btn primary small" data-a="claim-done" data-job="${c.id}" data-kid="${esc(p.kid)}" data-claim="${p.id}" data-day="${day}">✓ Sign off</button></div>`
+    : `<div class="status todo">${esc(p.kid)} — waiting for sign-off</div>`).join("");
+  const action = isParent()
+    ? `<small>Who did one?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>`
+    : `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">I did one</button>`;
+  return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b><small>${esc(c.desc)}${done.length ? ` · ${done.length} today` : ""}</small></div>${isParent() ? "" : action}</div>
+    ${doneList}${pendList}${isParent() ? action : ""}</div>`;
+}
+
 function claimRow(ev, c, day) {
+  if (c.repeat) return repeatClaimRow(ev, c, day);
   const st = R.claimStatus(ev, c.id, day);
   let right = "";
   if (st.done) right = `<span class="tag">✓ ${esc(st.done.kid)}</span>${isParent() ? ` <button class="link" data-a="undo" data-id="${st.done.id}">Undo</button>` : ""}`;
