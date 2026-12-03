@@ -142,9 +142,9 @@ nav button.on::before { background: var(--cream); }
   nav button::before { order: 2; width: 36px; }
   .top { padding: 32px max(32px, calc((100vw - 1240px) / 2)) 30px; }
   .top-bar { display: block; }
-  .top .wordmark { font-size: 22px; }
+  .top .wordmark { display: block; font-size: 80px; font-weight: 800; letter-spacing: .01em; line-height: .95; }
   .top-bar .me { position: fixed; right: max(32px, calc((100vw - 1240px) / 2)); top: 16px; width: 40px; height: 40px; z-index: 7; }
-  .title { font-size: 80px; margin-top: 8px; }
+  .title { font-size: 40px; margin-top: 14px; }
   .demo { padding-left: max(32px, calc((100vw - 1240px) / 2)); }
 
   main { max-width: 1240px; padding: 28px 32px 48px; gap: 20px; align-items: start; }
