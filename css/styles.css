@@ -155,6 +155,9 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; }
 .status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--cream); font-weight: 800; }
 .claim-grid { display: grid; gap: 12px; }
 .pet-news { display: grid; gap: 6px; margin-top: 10px; }
+small.warn { color: var(--bordo); font-weight: 700; }
+.graves { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.grave-plot { display: grid; justify-items: center; text-align: center; gap: 2px; background: var(--cream-light); border-radius: 12px; padding: 10px 6px; color: var(--green); }
 .pet-news .link { color: var(--cream); justify-self: start; }
 .pet.small { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 4px; }
 @media (prefers-reduced-motion: no-preference) {

@@ -2,7 +2,7 @@
 import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
-import { petState, petLine, petSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, MEAL, FULL } from "./pet.js";
+import { petState, petLine, petSprite, graveSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -231,7 +231,8 @@ const owner = (p) => (p.who === S.me ? "You" : p.who);
 // Bowl: one square per meal, with the "full" line at 3 meals.
 const foodBar = (p) => `<div class="food" aria-label="Bowl: ${p.bowl} points">${Array.from({ length: Math.max(4, Math.ceil(p.bowl / MEAL)) }, (_, i) =>
   `<span class="${i < Math.ceil(p.bowl / MEAL) ? "full" : ""}${i === FULL / MEAL ? " over" : ""}"></span>`).join("")}</div>
-  <small>Bowl: ${p.bowl} point${p.bowl === 1 ? "" : "s"} (about ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"}) · Bank: ${p.bank}</small>`;
+  <small>Bowl: ${p.bowl} point${p.bowl === 1 ? "" : "s"} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
+const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
   ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small>It’s full — feed it now and it’ll be sick.</small>` : ""}`
   : `<button class="btn outline" disabled>Feed — need ${MEAL} points</button>`;
@@ -254,7 +255,7 @@ function petBox(ev, day) {
   return `<section class="card pet-card"><h2 class="h">${esc(p.name || (p.stage === "choose" ? "Your pet" : p.kindName))}</h2>
     <div class="panel pet"><button class="pet-stage plain" data-a="go" data-v="pet">${p.stage === "choose" ? speciesHint() : petSprite(p, 5)}</button>
       <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
-        ${p.stage === "alive" ? `<small>About ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"} in the bowl · ${p.bank} in the bank</small>` : ""}
+        ${p.stage === "alive" ? `<small>${p.bowl} in the bowl · ${p.bank} in the bank</small>${lazyNote(p)}` : ""}
         <button class="link" data-a="go" data-v="pet">${p.stage === "choose" ? "Pick your pet" : "See pets"}</button></div></div>
     ${hungryNote(p)}${p.stage === "alive" ? `<div class="btns">${feedBtn(p)}</div>` : ""}${news}</section>`;
 }
@@ -273,12 +274,18 @@ function petPageView() {
         ${p.stage === "alive" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}</div></div>
     ${p.canBuy ? `<div class="panel"><b>Get a new pet — ${NEW_PET} points</b>${speciesPicker(p)}</div>` : ""}`;
   const recent = p.recent.length ? `<div class="panel"><b>Points</b>${p.recent.map((a) => `<div class="row"><div class="grow">${esc(a.what[0].toUpperCase() + a.what.slice(1))}${a.worn ? " <small>(worn off)</small>" : ""}</div><b>+${a.pts}</b></div>`).join("")}</div>` : "";
-  const others = allPets(ev, day).filter((o) => o.who !== S.me);
+  const pets = allPets(ev, day);
+  const others = pets.filter((o) => o.who !== S.me);
+  const graves = pets.flatMap((o) => o.graves).sort((a, b) => (a.diedOn < b.diedOn ? 1 : -1));
+  const kind = (g) => { const sp = SPECIES.find((x) => x.id === g.species) || { name: "Pet", baby: "Pet" }; return g.grown ? sp.name : sp.baby; };
+  const yard = graves.length ? `<section class="card"><h2 class="h">Graveyard</h2><div class="graves">${graves.map((g) =>
+    `<div class="grave-plot">${graveSprite(4)}<b>${esc(g.name || `${g.who}’s ${kind(g).toLowerCase()}`)}</b><small>${esc(g.who)}’s ${esc(kind(g).toLowerCase())} · ${g.age} day${g.age === 1 ? "" : "s"} old</small></div>`).join("")}</div></section>` : "";
   return header("Pets", "Fed by your own jobs") + `<main class="pets-page">
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
     <section class="card"><h2 class="h">Everyone’s pets</h2><div class="pets">${others.map((o) => `<div class="panel pet small">
       <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>
-      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day (1 a day on leave). Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points.</p></section>
+      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points.</p></section>
+    ${yard}
   </main>`;
 }
 

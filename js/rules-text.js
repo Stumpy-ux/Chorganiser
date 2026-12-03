@@ -63,9 +63,10 @@ export const RULES = [
     "Points only feed the pet. They never change the ladder.",
     "**Your points go in your bank. You feed your pet from the bank** — 3 points a meal. Bank as much as you like.",
     "The bowl empties 3 points a day (1 a day on approved leave). Going away? Feed it up before you go.",
+    "**Only doing the standard jobs?** No claim job in 3 days and the bowl empties 5 a day instead of 3. One claim job puts it back to normal.",
     "**Don’t overfeed it.** Feed it when the bowl already has more than 3 meals and it’s bloated and sick for the day — that meal is wasted.",
     "It starts small and grows up after a week. Feeding it doesn’t cost more as it grows.",
-    "**Empty bowl for 2 days and it dies** — even if you’ve got points in the bank. A new one costs 15 points from your bank." ] },
+    "**Empty bowl for 2 days and it dies** — even if you’ve got points in the bank. It goes in the graveyard with a cross, its name and how old it was. A new one costs 15 points from your bank." ] },
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",
     "**Every claim job is logged** — who did it and when.",

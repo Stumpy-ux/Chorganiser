@@ -261,6 +261,28 @@ test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a we
   assert.equal(P.petState(ev3, "Ben", "2026-12-08").kindName, "Cat");
 });
 
+test("pet: no claim job in 3 days and it eats 5 a day; one claim job puts it back to 3", () => {
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "dog", date: "2026-12-01" })];
+  for (let i = 0; i < 6; i++) ev.push(E({ type: "weekend_done", kid: "Ben", chore: "bathroom", date: "2026-12-01" }));   // 30 banked
+  for (let i = 0; i < 6; i++) ev.push(feed("Ben", "2026-12-01"));     // bowl 6 → 9 → 12 → bloated… only 2 land
+  // 12-01..12-02: young pet, normal drain. From 12-03 (3 days old, no claim job) it's 5 a day.
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 5);
+  ev.push(E({ type: "claim_done", kid: "Ben", job: "kitchen_bin", date: "2026-12-03" }));
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 3);
+  ev.push(feed("Ben", "2026-12-04"), feed("Ben", "2026-12-05"));    // keep it alive
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").drainNow, 3);     // still within 3 days of it
+  assert.equal(P.petState(ev, "Ben", "2026-12-06").drainNow, 5);
+});
+
+test("pet: a dead pet goes in the graveyard with its name and age", () => {
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "cat", date: "2026-12-01" }),
+    E({ type: "pet_name", kid: "Holly", name: "Gremlin", date: "2026-12-01" })];
+  const p = P.petState(ev, "Holly", "2026-12-06");
+  assert.equal(p.stage, "dead");
+  assert.equal(p.graves.length, 1);
+  assert.equal(p.graves[0].name, "Gremlin"); assert.equal(p.graves[0].species, "cat"); assert.equal(p.graves[0].age, 3);
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];

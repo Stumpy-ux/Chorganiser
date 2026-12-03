@@ -12,7 +12,7 @@ export const SPECIES = [
   { id: "gremlin", name: "Gremlin", baby: "Little gremlin" },
   { id: "bird", name: "Bird", baby: "Chick" },
 ];
-export const DRAIN = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 7, STARTER = 6;
+export const DRAIN = 3, DRAIN_LAZY = 5, LAZY_DAYS = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 7, STARTER = 6;
 
 // ---------- points ----------
 const JOB_POINTS = { wash: 3, away: 3 };
@@ -67,6 +67,11 @@ export const petState = (ev, who, today) => {
   const names = ev.filter((e) => e.type === "pet_name" && e.kid === who).sort((a, b) => a.ts - b.ts);
   let d = first && first <= today ? first : today;
   let stage = "choose", species = null, born = null, bornTs = 0, bowl = 0, bank = 0, empty = 0, lives = 0, diedOn = null, bloated = null;
+  const graves = [];
+  const claimDays = new Set(aw.filter((a) => a.e.type === "claim_done").map((a) => a.date));
+  const nameAt = (fromTs, upto) => (names.filter((n) => n.ts >= fromTs && (!upto || n.date <= upto)).pop() || {}).name || null;
+  // No claim job in the last 3 days (once the pet's at least 3 days old) and the bowl empties faster.
+  const lazy = (day) => dayGap(born, day) >= LAZY_DAYS - 1 && ![0, 1, 2].some((k) => claimDays.has(addDays(day, -k)));
   for (;;) {
     const todays = [...aw.filter((a) => a.date === d).map((a) => ({ ts: a.e.ts, a })), ...acts.filter((c) => c.date === d).map((c) => ({ ts: c.ts, c }))]
       .sort((x, y) => x.ts - y.ts);
@@ -89,19 +94,23 @@ export const petState = (ev, who, today) => {
     if (d === today) break;
     if (stage === "alive") {                                   // end of the day: it eats from the bowl
       const away = KIDS.includes(who) && onLeave(ev, who, d);
-      bowl = Math.max(0, bowl - (away ? DRAIN_LEAVE : DRAIN));
-      if (bowl === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) { stage = "dead"; diedOn = d; } } else empty = 0;
+      bowl = Math.max(0, bowl - (away ? DRAIN_LEAVE : lazy(d) ? DRAIN_LAZY : DRAIN));
+      if (bowl === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) {
+        stage = "dead"; diedOn = d;
+        graves.push({ who, species, name: nameAt(bornTs, d), born, diedOn: d, age: dayGap(born, d) + 1, grown: dayGap(born, d) >= GROWN_AT });
+      } } else empty = 0;
     }
     d = addDays(d, 1);
   }
-  const nm = born ? names.filter((n) => n.ts >= bornTs).pop() : null;
+  const nm = born && stage === "alive" ? { name: nameAt(bornTs) } : graves.length ? { name: graves[graves.length - 1].name } : null;
   const age = born ? dayGap(born, today) : 0;
   const isBloated = stage === "alive" && bloated === today;
   const mood = stage === "alive" ? (isBloated ? { id: "bloated", word: "Bloated" } : MOODS.find((m) => bowl >= m.min)) : null;
   const sp = SPECIES.find((s) => s.id === species) || null;
   const grown = age >= GROWN_AT;
   return { who, stage, species, sp, grown, kindName: sp ? (grown ? sp.name : sp.baby) : "", age, bowl, bar: bowl, bank, lives, diedOn,
-    name: nm ? nm.name : null,
+    name: nm ? nm.name : null, graves,
+    drainNow: stage === "alive" ? (KIDS.includes(who) && onLeave(ev, who, today) ? DRAIN_LEAVE : lazy(today) ? DRAIN_LAZY : DRAIN) : 0,
     mood: stage === "alive" ? mood.id : stage, word: stage === "alive" ? mood.word : stage === "dead" ? "Dead" : "No pet yet",
     daysOfFood: Math.floor(bowl / DRAIN), meals: Math.floor(bowl / MEAL), canFeed: stage === "alive" && bank >= MEAL,
     wouldOverfeed: bowl > FULL, hungry: stage === "alive" && bowl < 4,
@@ -178,4 +187,30 @@ export const petSprite = (p, px = 8) => {
   const size = N * px;
   return `<svg class="pet-sprite ${mood}" viewBox="0 0 ${N} ${N}" width="${size}" height="${size}" shape-rendering="crispEdges" role="img" aria-label="${p.word}">${
     [...grid].map(([k, c]) => { const [x, y] = k.split(","); return `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`; }).join("")}</svg>`;
+};
+
+// A little stone cross for the graveyard.
+export const graveSprite = (px = 4) => {
+  const rows = [
+    "................",
+    "......####......",
+    "......#..#......",
+    "......#..#......",
+    "...####..####...",
+    "...#........#...",
+    "...####..####...",
+    "......#..#......",
+    "......#..#......",
+    "......#..#......",
+    "......#..#......",
+    "......#..#......",
+    "....########....",
+    "...#........#...",
+    "..##############",
+    "................",
+  ];
+  const cells = [];
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === "#") cells.push([x, y, "#6B5E55"]); else if (y > 0 && y < 14 && rows[y].slice(0, x).includes("#") && rows[y].slice(x).includes("#")) cells.push([x, y, "#C9B8A6"]); }));
+  const size = 16 * px;
+  return `<svg class="grave" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true">${cells.map(([x, y, c]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`).join("")}</svg>`;
 };
