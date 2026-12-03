@@ -236,11 +236,15 @@ function weekendView() {
   const meKid = KIDS.includes(S.me) ? S.me : null;
   const orderLine = st.first ? `${st.first} picks first this weekend${st.hasPicked(st.first) ? " ✓" : ""}. Then it’s a free-for-all.` : "Everyone’s away this weekend.";
   const heading = st.turn ? (st.turn === meKid ? "You pick first" : `${st.turn} picks first`) : "Free-for-all";
+  const free = st.chores.filter((c) => !c.pick).length;
+  const restLine = meKid && !st.hasPicked(meKid) && !free ? `<div class="status done">You’ve got the weekend off — Mum and Dad took some chores.</div>`
+    : (() => { const off = KIDS.filter((k) => !st.away(k) && !st.hasPicked(k)); return !free && off.length ? `<small>Weekend off: ${esc(off.join(", "))}</small>` : ""; })();
   const chores = st.chores.map(({ chore, pick, done, claimed }) => {
     let right = "", extra = "";
     if (pick) {
       right = done ? `<div class="status done">✓ ${esc(pick.kid)} · signed off by ${esc(done.by)}</div>`
         : claimed ? `<div class="status info">${esc(pick.kid)} says it’s done — waiting for Mum or Dad</div>`
+        : PARENTS.includes(pick.kid) ? `<div class="status todo">${esc(pick.kid)}’s doing this one</div>`
         : `<div class="status todo">${esc(pick.kid)} — Mum or Dad signs off</div>`;
       if (isParent()) extra = done ? `<div class="links"><button class="link" data-a="undo" data-id="${done.id}">Undo sign-off</button></div>`
         : `<div class="btns"><button class="btn primary" data-a="wk-done" data-pick="${pick.id}" data-kid="${esc(pick.kid)}" data-chore="${chore.id}">✓ ${claimed ? "Approve" : "Sign off"}</button>
@@ -254,7 +258,7 @@ function weekendView() {
       right = c.ok ? `<button class="btn primary" data-a="wk-pick" data-chore="${chore.id}">${c.extra ? "Claim" : "Pick"}</button>`
         : `<div class="status todo">${esc(c.why[0].toUpperCase() + c.why.slice(1))}</div>`;
     } else if (isParent()) {
-      right = `<small>Pick for:</small><div class="chips">${KIDS.map((k) => `<button class="chip" data-a="wk-pick-for" data-chore="${chore.id}" data-kid="${k}">${k}</button>`).join("")}</div>`;
+      right = `<small>Who’s doing it?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="wk-pick-for" data-chore="${chore.id}" data-kid="${k}">${k}</button>`).join("")}</div>`;
     }
     return `<div class="panel"><div class="row"><div class="grow"><b>${esc(chore.name)}</b><small>${esc(chore.desc)}</small></div></div>${right}${extra}</div>`;
   }).join("");
@@ -263,11 +267,11 @@ function weekendView() {
   const binsCard = { ...bins, desc: `${bins.desc}. ${rec === null ? "Check if it’s recycling week." : rec ? "Recycling goes out too." : "Not recycling this week."}` };
   const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
   return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main class="cols3">
-    <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
+    <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>${restLine}
       <small>First pick rotates every weekend. Once you’ve done a chore, you can’t pick it again until you’ve done all the others.</small></div></section>
     <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
     <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up">${chores}</div>
-      <p class="note">Leftover chores open up once everyone has picked one. Going away? Your weekend chore is due before you leave.</p></section></div>
+      <p class="note">Leftover chores open up once everyone has picked one. Mum and Dad can take a chore too — when the chores run out, whoever’s left gets the weekend off. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
 }
 

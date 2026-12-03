@@ -121,6 +121,14 @@ test("weekend: first pick by turn, then free-for-all; can't repeat a chore until
   const x = R.canPick(ev, wk, k, "vacuum"); assert.equal(x.ok, true); assert.equal(x.extra, true);
 });
 
+test("weekend: parents can take chores without using up a kid's pick", () => {
+  const wk = "2026-12-19", order = R.pickOrder(wk);
+  const ev = [E({ type: "weekend_pick", kid: "Dad", chore: "vacuum", weekend: wk }), E({ type: "weekend_pick", kid: "Mum", chore: "toilet", weekend: wk })];
+  const st = R.weekendState(ev, wk);
+  assert.equal(st.turn, order[0]);
+  assert.equal(R.canPick(ev, wk, order[0], "floors").ok, true);
+});
+
 test("weekend: if every chore you're due is taken, you can take what's left", () => {
   const wk = "2026-12-19", order = R.pickOrder(wk), k = order[1];
   const did = (chore, weekend) => { const p = E({ type: "weekend_pick", kid: k, chore, weekend }); return [p, E({ type: "weekend_done", pickId: p.id })]; };
