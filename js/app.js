@@ -280,11 +280,12 @@ function todayView() {
     <button class="btn primary" data-a="go" data-v="leave">Review on the Leave screen</button></div></section>` : "";
   // Desktop: Dishes | Claim jobs | Dinner & help stacked on the Ladder. Phones keep the order set by "order".
   return header("Today", nice(day)) + `<main class="cols3 today">${nudge ? `<div class="full">${nudge}</div>` : ""}
-    <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section></div>
-    <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
-      ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section></div>
-    <div class="col stack">${PET_ON ? petBox(ev, day).replace('<section class="card pet-card">', `<section class="card pet-card" style="order:${isParent() ? 5 : 1}">`) : ""}${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
+    <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section>
       ${ladderView(ev, day).replace('<section class="card">', '<section class="card" style="order:4">')}</div>
+    <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
+      <div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}</div>${flagView(ev)}</section></div>
+    <div class="col">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
+      ${PET_ON ? petBox(ev, day).replace('<section class="card pet-card">', `<section class="card pet-card" style="order:${isParent() ? 5 : 1}">`) : ""}</div>
   </main>`;
 }
 

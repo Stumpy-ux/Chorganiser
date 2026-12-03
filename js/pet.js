@@ -39,7 +39,7 @@ export const awards = (ev, who) => {
       const base = CLAIM_POINTS[e.job];
       const before = NO_WEAR.has(e.job) ? 0 : out.filter((a) => a.e.type === "claim_done" && a.e.job === e.job && dayGap(a.date, e.date) < WEAR_DAYS).length;
       pts = before === 0 ? base : before === 1 ? Math.max(1, Math.round(base / 2)) : 1;
-      what = claimLabel(e.job).toLowerCase();
+      what = e.job === "dishes_wash" ? "a load of washing" : e.job === "dishes_away" ? "a load of drying and putting away" : claimLabel(e.job).toLowerCase();
     }
     if (pts) out.push({ e, date: e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
   }
