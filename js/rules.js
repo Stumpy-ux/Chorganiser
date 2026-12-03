@@ -69,7 +69,7 @@ const seed = (ev, jobIndex) => {
 // Events that count as a kid "doing" a job (they drop to the bottom).
 const counts = (e, job) =>
   (e.type === "signoff" && e.job === job) ||
-  (e.type === "cooked" && Array.isArray(e.jobs) && e.jobs.includes(job));
+  ((e.type === "cooked" || e.type === "helped") && Array.isArray(e.jobs) && e.jobs.includes(job)); // helping with dinner counts like cooking
 
 // Ladder order for a job, using everything recorded up to time `maxTs` (default: everything).
 // Top = has done this job the FEWEST times (since the last Start fresh); ties go to whoever did it longest ago.
@@ -141,7 +141,7 @@ export const dishState = (ev, day) => {
       if (mine) mine.awayEv = e;
       else if ([e.kid, null].includes(resolve(e.ts, e.date || day).putter) || !pending().length) { cur.awayEv = e; cur.fixed[AWAY] = e.kid; }
       else pending()[0].awayEv = e;
-    } else if (e.type === "cooked") {
+    } else if (e.type === "cooked" || e.type === "helped") {
       // The cook's job stays with them until Mum or Dad cover it.
       const h = resolve(e.ts, e.date || day);
       if ((e.jobs || []).includes(WASH) && h.washer === e.kid) cur.fixed[WASH] = e.kid;
@@ -175,7 +175,7 @@ export const jobStatus = (ev, day) => {
   const { loads, cur, now } = dishState(ev, day);
   const jobOf = (id) => JOBS.find((j) => j.id === id);
   const card = (jobId, kid, since, extra = {}) => {
-    const cooked = kid ? latest(ev.filter((e) => e.type === "cooked" && e.kid === kid && e.ts > since && (e.jobs || []).includes(jobId))) : null;
+    const cooked = kid ? latest(ev.filter((e) => (e.type === "cooked" || e.type === "helped") && e.kid === kid && e.ts > since && (e.jobs || []).includes(jobId))) : null;
     const claimed = kid ? latest(ev.filter((e) => e.type === "done_claim" && e.job === jobId && e.kid === kid && e.ts > since)) : null;
     const pushed = latest(ev.filter((e) => e.type === "push" && e.job === jobId && e.ts > since && e.date === day));
     const state = cooked ? "cooked" : claimed ? "claimed" : pushed ? "pushed" : "todo";
@@ -193,12 +193,24 @@ export const jobStatus = (ev, day) => {
   return out;
 };
 
-// Who Mum or Dad can pull forward to cover a cook's job: next on that job's ladder who's home,
-// not the cook, and preferably not already holding a dishes job today.
+// Pulling someone forward to cover a cook's job: whoever's top of that job's ladder (home, not the cook).
+// If they're already on the other job for this same load, they bounce over and that job goes to
+// whoever's next on its ladder. Someone still putting away an earlier load is busy, so they're skipped.
+// Returns { to, bounce: { job, from, to } | null }.
 export const pullForward = (ev, day, jobId, cook) => {
-  const held = new Set(jobStatus(ev, day).map((s) => s.kid).filter(Boolean));
-  const home = ladder(ev, jobId).filter((k) => k !== cook && !onLeave(ev, k, day));
-  return home.find((k) => !held.has(k)) || home[0] || null;
+  const st = jobStatus(ev, day);
+  const other = jobId === WASH ? AWAY : WASH;
+  const thisLoad = (j) => (st.find((s) => s.job.id === j && s.label === "This load") || {}).kid || null;
+  const earlier = new Set(st.filter((s) => s.label !== "This load").map((s) => s.kid).filter(Boolean));
+  const home = (j) => ladder(ev, j).filter((k) => k !== cook && !onLeave(ev, k, day));
+  const to = home(jobId).find((k) => !earlier.has(k)) || null;
+  if (!to) return { to: null, bounce: null };
+  let bounce = null;
+  if (thisLoad(other) === to) {
+    const sub = home(other).find((k) => k !== to && !earlier.has(k)) || null;
+    if (sub) bounce = { job: other, from: to, to: sub };
+  }
+  return { to, bounce };
 };
 
 // Who's up now: the current washer, and the first put-away still to do.

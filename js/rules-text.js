@@ -30,9 +30,9 @@ export const RULES = [
     "**Push to tomorrow:** Mum or Dad can hold a job over to tomorrow. It’s still yours, and you stay at the top until it’s done.",
     "**Reassign:** Mum or Dad can move a job to someone else. Whoever does it gets the turn and drops down the ladder. If it was yours, you stay at the top.",
     "Both are logged." ] },
-  { h: "Cooking dinner", li: [
-    "If you cook, you’re off dishes that night, and **your cooking counts as your turn.** Once it’s signed off, you go to the bottom of that ladder.",
-    "**Mum or Dad decide who covers your job:** cover it themselves, **pull the next one forward** (whoever’s next on the ladder does it tonight, and it counts as their turn), or **push it** (it waits until tomorrow and goes to whoever’s next then).",
+  { h: "Cooking and helping", li: [
+    "If you cook or help with dinner, you’re off dishes that night, and **it counts as your turn.** Once it’s signed off, you go to the bottom of that ladder.",
+    "**Mum or Dad decide who covers your job:** cover it themselves, **pull the next one forward** (whoever’s top of that ladder does it tonight, and it counts as their turn — if they were on the other job, they swap over and the next person on that ladder takes it), or **push it** (it waits until tomorrow and goes to whoever’s next then).",
     "*Example: Holly cooks on her washing night. Ben was next, so Mum pulls him forward. Ben washes and drops down. Holly’s cooking counts, so she drops down too. Emma’s next.*",
     "Mum and Dad get flexibility too.",
     "Baking or making your own stuff doesn’t count. You clean up your own mess." ] },

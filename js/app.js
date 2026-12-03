@@ -75,7 +75,7 @@ function statusLine(s) {
   switch (s.state) {
     case "done": return `<div class="status done">✓ Signed off by ${esc(by)} · ${t}</div>`;
     case "parentdid": return `<div class="status done">✓ ${esc(s.parentDid.by)} did it · ${time(s.parentDid.ts)}</div>`;
-    case "cooked": return `<div class="status info">${esc(s.kid)} cooked dinner — Mum or Dad decide who covers this</div>`;
+    case "cooked": return `<div class="status info">${esc(s.kid)} ${s.cooked && s.cooked.type === "helped" ? "helped with dinner" : "cooked dinner"} — Mum or Dad decide who covers this</div>`;
     case "cooked_covered": return `<div class="status done">✓ ${esc(s.parentDid.by)} covered — ${esc(s.kid)} cooked</div>`;
     case "pushed": return `<div class="status todo">Pushed to tomorrow</div>`;
     case "claimed": return `<div class="status info">${esc(s.kid)} says it’s done — waiting for Mum or Dad</div>`;
@@ -102,9 +102,11 @@ function roleView(s) {
         <div class="links"><button class="link" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button>
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
-      const next = R.pullForward(S.events, today(), s.job.id, s.kid);
+      const pf = R.pullForward(S.events, today(), s.job.id, s.kid);
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button>
-        ${next ? `<button class="btn outline" data-a="pull" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-to="${esc(next)}">Pull ${esc(next)} forward</button>` : ""}</div>
+        ${pf.to ? `<button class="btn outline" data-a="pull" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-to="${esc(pf.to)}"
+          ${pf.bounce ? `data-bjob="${pf.bounce.job}" data-bfrom="${esc(pf.bounce.from)}" data-bto="${esc(pf.bounce.to)}"` : ""}>Pull ${esc(pf.to)} forward</button>` : ""}</div>
+        ${pf.bounce ? `<small>${esc(pf.to)} moves to ${esc(jobName(s.job.id).toLowerCase())}; ${esc(pf.bounce.to)} takes ${esc(jobName(pf.bounce.job).toLowerCase())}.</small>` : ""}
         <div class="links">${s.label === "This load" ? `<button class="link" data-a="push-cook" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     }
@@ -151,7 +153,7 @@ function dinnerView(ev, day) {
   return `<section class="card"><h2 class="h">Dinner &amp; help</h2>
     ${thanks}
     ${isParent() ? `<div class="panel"><b>Who cooked?</b>${chips("cooked", d.cooked)}<b>Who helped?</b>${chips("helped", d.helped)}</div>
-      <p class="note">If a kid cooks, Mum or Dad covers their dishes job. Signing off the cooking counts as their turn.</p>` : ""}
+      <p class="note">Cook or help with dinner and you’re off dishes that night — it counts as your turn. Mum or Dad decide who covers your job: cover it, pull the next one forward, or push it to tomorrow.</p>` : ""}
   </section>`;
 }
 
@@ -325,7 +327,7 @@ function describe(e) {
     case "cooked": return [e.kid, "Cooked dinner"];
     case "helped": return [e.kid, "Helped out"];
     case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
-    case "reassign": return [e.by, e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
+    case "reassign": return [e.by, e.bounced ? `${e.to} took ${jobName(e.job).toLowerCase()} so ${e.from} could cover` : e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
     case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
@@ -412,11 +414,14 @@ const actions = {
   push: (d) => add({ type: "push", kid: d.kid, job: d.job }),
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
-  pull: (d) => add({ type: "reassign", job: d.job, from: d.kid, to: d.to, pulled: true }),
+  pull: async (d) => {
+    if (d.bjob) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: d.bto, pulled: true, bounced: true });
+    return add({ type: "reassign", job: d.job, from: d.kid, to: d.to, pulled: true });
+  },
   "push-cook": (d) => add({ type: "push", job: d.job, kid: d.kid, afterCook: true }),
   undo: (d) => d.id && add({ type: "undo", target: d.id }),
   cooked: (d) => add({ type: "cooked", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
-  helped: (d) => add({ type: "helped", kid: d.kid }),
+  helped: (d) => add({ type: "helped", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
   claim: (d) => add({ type: "claim", job: d.job, kid: S.me, date: d.day }),
   "claim-done": (d) => add({ type: "claim_done", job: d.job, kid: d.kid, claimId: d.claim || null, date: d.day }),
   "wk-pick": (d) => { const wk = R.weekendKey(today()); const c = R.canPick(S.events, wk, S.me, d.chore);

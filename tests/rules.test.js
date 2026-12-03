@@ -133,7 +133,7 @@ test("cook: pull the next one forward — they do it and it counts for both", ()
   const day = "2026-12-03";
   const cook = R.assignment([], day).wash;
   const ev = [E({ type: "cooked", kid: cook, date: day, jobs: ["wash"], by: "Mum" })];
-  const next = R.pullForward(ev, day, "wash", cook);
+  const next = R.pullForward(ev, day, "wash", cook).to;
   assert.notEqual(next, cook);
   ev.push(E({ type: "reassign", job: "wash", from: cook, to: next, pulled: true, date: day, by: "Mum" }));
   const card = R.jobStatus(ev, day)[0];
@@ -143,6 +143,29 @@ test("cook: pull the next one forward — they do it and it counts for both", ()
   assert.ok(lad.indexOf(cook) > 0 && lad.indexOf(next) > 0);           // both dropped
   const third = ["Holly", "Emma", "Ben"].find((k) => k !== cook && k !== next);
   assert.equal(lad[0], third);
+});
+
+test("cook: top of the ladder bounces over from putting away, next one takes putting away", () => {
+  const day = "2026-12-03";
+  const st0 = R.assignment([], day);               // fresh: washer and putter are different kids
+  const ev = [E({ type: "cooked", kid: st0.wash, date: day, jobs: ["wash"], by: "Mum" })];
+  const top = R.ladder(ev, "wash").filter((k) => k !== st0.wash)[0];
+  assert.equal(top, st0.away);                     // the putter is top of washing
+  const pf = R.pullForward(ev, day, "wash", st0.wash);
+  assert.equal(pf.to, st0.away);
+  assert.ok(pf.bounce && pf.bounce.job === "away" && ![st0.away, st0.wash].includes(pf.bounce.to));
+  ev.push(E({ type: "reassign", job: "away", from: pf.bounce.from, to: pf.bounce.to, pulled: true, bounced: true, date: day }));
+  ev.push(E({ type: "reassign", job: "wash", from: st0.wash, to: pf.to, pulled: true, date: day }));
+  const now = R.assignment(ev, day);
+  assert.equal(now.wash, pf.to); assert.equal(now.away, pf.bounce.to);
+});
+
+test("helping with dinner counts like cooking", () => {
+  const day = "2026-12-03";
+  const kid = R.assignment([], day).wash;
+  const ev = [E({ type: "helped", kid, date: day, jobs: R.jobsHeld([], kid, day), by: "Mum" })];
+  assert.equal(R.ladder(ev, "wash").at(-1), kid);
+  assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
 });
 
 test("cook: push to tomorrow goes to whoever's next, not back to the cook", () => {
