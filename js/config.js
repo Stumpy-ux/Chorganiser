@@ -2,7 +2,7 @@
 // Edit this file to change names or connect Firebase.
 
 // Shown in the account menu so you can check a phone has the latest version.
-export const VERSION = "1.12";
+export const VERSION = "1.13";
 
 export const KIDS = ["Holly", "Emma", "Ben"];
 export const PARENTS = ["Mum", "Dad"];
@@ -32,7 +32,7 @@ export const CLAIM_JOBS = [
 
 // Any Monday that recycling WAS collected (YYYY-MM-DD). Recycling is every second Monday.
 // Leave as null until you know one — the app will then say "check if it's recycling week".
-export const RECYCLING_MONDAY = null;
+export const RECYCLING_MONDAY = "2026-12-07";
 
 // Imbalance flag (parents only): show when one kid has done more than
 // FLAG_SHARE of the last FLAG_WINDOW claim jobs.
