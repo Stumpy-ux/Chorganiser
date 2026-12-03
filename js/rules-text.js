@@ -56,6 +56,14 @@ export const RULES = [
   { h: "Every week", li: [
     "Bins out for Monday isn’t one of the weekend picks. It still has to be done every weekend, by anyone, and it’s about five minutes.",
     "Recycling goes out every second Monday." ] },
+  { h: "Pets", li: [
+    "Everyone has a pet — you pick a cat, dog, gremlin or bird. **It’s only fed by your own jobs** once they’re signed off. Nobody else’s jobs touch it.",
+    "**Points:** washing 3, drying & putting away 3, cooking 3, helping 2, toilet 4, bathroom 5, floors 4, vacuuming 3, bins out 2. Claim jobs: kitchen bin 1, recycling 1, towels & laundry sort 2, oven trays 2, laundry load 2.",
+    "**Claim jobs wear off:** do the same one again within 3 days and it’s worth half, then 1. A different job pays full points.",
+    "Points only feed the pet. They never change the ladder.",
+    "The bowl empties 3 points a day (1 a day on approved leave). There’s no limit on how much you can bank — feed it up before you go away.",
+    "It starts small and grows up after a week. Feeding it doesn’t cost more as it grows.",
+    "**Empty for 2 days and it dies.** A new one costs 15 points. Points you earn while it’s dead go towards it." ] },
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",
     "**Every claim job is logged** — who did it and when.",

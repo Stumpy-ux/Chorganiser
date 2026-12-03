@@ -1,111 +1,167 @@
-// The pet: one per kid, fed only by that kid's own signed-off jobs.
-// Mood comes from how many days (not counting leave) since they last did something.
-// Seven days with nothing and it dies; the next signed-off job hatches a new one.
-import { KIDS } from "./config.js";
+// The pet. Everyone has one (kids, Mum and Dad), fed only by their own signed-off jobs.
+// Points only feed the pet — they never touch the ladder.
+// Food bar: jobs add their points, it drains 3 a day (1 a day on approved leave). No cap.
+// Empty for 2 days and it dies. A new one costs 15 points; points earned while it's dead go towards it.
+import { KIDS, PARENTS, CLAIM_JOBS } from "./config.js";
 import { addDays, onLeave } from "./rules.js";
 
-export const DIES_AFTER = 7;
+export const OWNERS = [...KIDS, ...PARENTS];
+export const SPECIES = [
+  { id: "cat", name: "Cat", baby: "Kitten" },
+  { id: "dog", name: "Dog", baby: "Puppy" },
+  { id: "gremlin", name: "Gremlin", baby: "Little gremlin" },
+  { id: "bird", name: "Bird", baby: "Chick" },
+];
+export const DRAIN = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 7, STARTER = 6;
 
-// What counts as feeding: anything of theirs that Mum or Dad signed off.
-const FEEDS = new Set(["signoff", "cooked", "helped", "claim_done", "weekend_done"]);
-export const feeds = (ev, kid) => ev.filter((e) => FEEDS.has(e.type) && e.kid === kid && e.date);
+// ---------- points ----------
+const JOB_POINTS = { wash: 3, away: 3 };
+const CHORE_POINTS = { toilet: 4, bathroom: 5, floors: 4, vacuum: 3 };
+const CLAIM_POINTS = { kitchen_bin: 1, recycling: 1, towels_sort: 2, oven_trays: 2, laundry_load: 2, bins_monday: 2, dishes_wash: 3, dishes_away: 3 };
+const NO_WEAR = new Set(["bins_monday", "dishes_wash", "dishes_away"]); // weekly job and Mum/Dad's dishes loads don't wear off
+const WEAR_DAYS = 3;
+const claimLabel = (id) => (CLAIM_JOBS.find((c) => c.id === id) || {}).name || id;
+const CHORE_LABEL = { toilet: "the toilet", bathroom: "the bathroom", floors: "the floors", vacuum: "the vacuuming" };
 
+const dayGap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+// Every points award for one person, oldest first: { e, date, pts, what, worn }.
+export const awards = (ev, who) => {
+  const out = [];
+  const mine = ev.filter((e) => e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  for (const e of mine) {
+    let pts = 0, what = "";
+    if ((e.type === "signoff" || e.type === "parentdid") && JOB_POINTS[e.job]) { pts = JOB_POINTS[e.job]; what = e.job === "wash" ? "the washing" : "the drying and putting away"; }
+    else if (e.type === "cooked") { pts = 3; what = "dinner"; }
+    else if (e.type === "helped") { pts = 2; what = "helping with dinner"; }
+    else if (e.type === "weekend_done" && CHORE_POINTS[e.chore]) { pts = CHORE_POINTS[e.chore]; what = CHORE_LABEL[e.chore]; }
+    else if (e.type === "claim_done" && CLAIM_POINTS[e.job] != null) {
+      const base = CLAIM_POINTS[e.job];
+      const before = NO_WEAR.has(e.job) ? 0 : out.filter((a) => a.e.type === "claim_done" && a.e.job === e.job && dayGap(a.date, e.date) < WEAR_DAYS).length;
+      pts = before === 0 ? base : before === 1 ? Math.max(1, Math.round(base / 2)) : 1;
+      what = claimLabel(e.job).toLowerCase();
+    }
+    if (pts) out.push({ e, date: e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
+  }
+  return out;
+};
+
+export const awardLine = (a) => `You did ${a.what} — you got ${a.pts} point${a.pts === 1 ? "" : "s"}${a.worn ? " (done it lately — try a different job for full points)" : ""}.`;
+
+// ---------- the pet, replayed day by day ----------
 const MOODS = [
-  { max: 1, id: "happy", word: "Happy" },
-  { max: 3, id: "peckish", word: "Peckish" },
-  { max: 5, id: "grumpy", word: "Grumpy" },
-  { max: DIES_AFTER - 1, id: "sick", word: "Sick" },
+  { min: 3 * DRAIN, id: "happy", word: "Happy" },
+  { min: 4, id: "peckish", word: "Peckish" },
+  { min: 1, id: "grumpy", word: "Grumpy" },
+  { min: 0, id: "sick", word: "Sick" },
 ];
 
-// Replays the days from the start (last Start fresh, or the first event) to today.
-export const petState = (ev, kid, today) => {
-  const fedDays = new Set(feeds(ev, kid).map((e) => e.date));
+export const petState = (ev, who, today) => {
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
   const first = reset ? reset.date : ev.map((e) => e.date).filter(Boolean).sort()[0];
+  const aw = awards(ev, who);
+  const chooses = ev.filter((e) => e.type === "pet_choose" && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  const names = ev.filter((e) => e.type === "pet_name" && e.kid === who).sort((a, b) => a.ts - b.ts);
   let d = first && first <= today ? first : today;
-  let stage = "egg", born = null, hungry = 0, lives = 0, deaths = 0, fedToday = false;
+  let stage = "choose", species = null, born = null, bornTs = 0, bar = 0, fund = 0, empty = 0, lives = 0, diedOn = null;
   for (;;) {
-    const fed = fedDays.has(d);
-    if (fed) {
-      if (stage === "egg" || stage === "dead") { stage = "alive"; born = d; lives++; }
-      hungry = 0;
-    } else if (stage === "alive" && !onLeave(ev, kid, d) && d !== today) {
-      hungry++;
-      if (hungry >= DIES_AFTER) { stage = "dead"; deaths++; }
+    const todays = [...aw.filter((a) => a.date === d).map((a) => ({ ts: a.e.ts, a })), ...chooses.filter((c) => c.date === d).map((c) => ({ ts: c.ts, c }))]
+      .sort((x, y) => x.ts - y.ts);
+    for (const t of todays) {
+      if (t.a) { if (stage === "alive") { bar += t.a.pts; empty = 0; } else fund += t.a.pts; }
+      else {
+        const cost = stage === "dead" ? NEW_PET : 0;
+        if (stage === "alive" || fund < cost) continue;      // already has one / can't afford
+        fund -= cost;
+        bar = fund + (lives === 0 ? STARTER : 0); fund = 0;
+        stage = "alive"; species = t.c.species; born = d; bornTs = t.c.ts; lives++; empty = 0; diedOn = null;
+      }
     }
-    if (d === today) { fedToday = fed; break; }
+    if (d === today) break;
+    if (stage === "alive") {                                   // end of the day: it eats
+      const away = KIDS.includes(who) && onLeave(ev, who, d);
+      bar = Math.max(0, bar - (away ? DRAIN_LEAVE : DRAIN));
+      if (bar === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) { stage = "dead"; diedOn = d; } } else empty = 0;
+    }
     d = addDays(d, 1);
   }
-  // Today hasn't finished yet, so only count it once it has (above). Show days unfed so far.
-  const age = born ? Math.round((Date.parse(today) - Date.parse(born)) / 864e5) : 0;
-  const mood = stage === "alive" ? MOODS.find((m) => hungry <= m.max) : null;
-  const size = age >= 21 ? "adult" : age >= 7 ? "teen" : "baby";
-  const name = (ev.filter((e) => e.type === "pet_name" && e.kid === kid).sort((a, b) => a.ts - b.ts).pop() || {}).name || null;
-  return { kid, stage, mood: mood ? mood.id : stage, word: mood ? mood.word : stage === "dead" ? "Dead" : "Egg",
-    hungry, age, size, lives, deaths, fedToday, name, daysLeft: stage === "alive" ? DIES_AFTER - hungry : null };
+  const nm = born ? names.filter((n) => n.ts >= bornTs).pop() : null;
+  const age = born ? dayGap(born, today) : 0;
+  const mood = stage === "alive" ? MOODS.find((m) => bar >= m.min) : null;
+  const sp = SPECIES.find((s) => s.id === species) || null;
+  const grown = age >= GROWN_AT;
+  return { who, stage, species, sp, grown, kindName: sp ? (grown ? sp.name : sp.baby) : "", age, bar, fund, lives, diedOn,
+    name: nm ? nm.name : null,
+    mood: stage === "alive" ? mood.id : stage, word: stage === "alive" ? mood.word : stage === "dead" ? "Dead" : "No pet yet",
+    daysOfFood: Math.floor(bar / DRAIN), canBuy: stage === "dead" && fund >= NEW_PET, toBuy: Math.max(0, NEW_PET - fund),
+    earnedToday: aw.filter((a) => a.date === today), recent: aw.slice(-8).reverse(), lastAwardTs: aw.length ? aw[aw.length - 1].e.ts : 0, allAwards: aw };
 };
+
+export const allPets = (ev, today) => OWNERS.map((w) => petState(ev, w, today));
 
 // A line with a bit of attitude.
 export const petLine = (p) => {
-  const n = p.name || "Your pet";
+  const n = p.name || `Your ${(p.kindName || "pet").toLowerCase()}`;
   switch (p.mood) {
-    case "egg": return "Still an egg. Get a job signed off and it hatches.";
-    case "happy": return p.fedToday ? `${n} is fed and smug about it.` : `${n} is doing fine. For now.`;
-    case "peckish": return `${n} is getting peckish. A signed-off job sorts that.`;
+    case "choose": return "Pick a pet. It’s fed by your own signed-off jobs.";
+    case "happy": return `${n} is well fed and smug about it.`;
+    case "peckish": return `${n} is getting peckish.`;
     case "grumpy": return `${n} is hungry and not impressed with you.`;
-    case "sick": return `${n} is sick. ${p.daysLeft === 1 ? "One day left." : `${p.daysLeft} days left.`} Do a job.`;
-    case "dead": return `${n} died. Do a job and a new egg hatches.`;
+    case "sick": return `${n} is sick. The bowl’s empty — do a job.`;
+    case "dead": return p.canBuy ? `${n} died. You’ve got enough points for a new one.` : `${n} died. ${p.toBuy} more point${p.toBuy === 1 ? "" : "s"} and you can get a new one.`;
     default: return "";
   }
 };
 
-// ---------- sprite: a tiny pixel creature drawn as SVG ----------
-const COLOURS = { body: "#0F3D3A", sick: "#6E8F86", dead: "#C9B8A6", face: "#FBEBDB", cheek: "#E8A0A0", egg: "#F5DABF", eggLine: "#6C151E" };
+// ---------- sprites: 16×16 pixel pets, drawn as SVG ----------
+const BODY = { cat: "#0F3D3A", dog: "#6C151E", gremlin: "#4A5E2A", bird: "#B5701A" };
+const SICK = { cat: "#6E8F86", dog: "#A2706F", gremlin: "#8D9874", bird: "#CFA56A" };
+const DEAD = "#C9B8A6", FACE = "#FBEBDB", CHEEK = "#E8A0A0", DARK = "#2A1A14", BEAK = "#E0A030";
 
 export const petSprite = (p, px = 8) => {
-  const N = 16, cells = [];
-  const put = (x, y, c) => { if (x >= 0 && y >= 0 && x < N && y < N) cells.push([x, y, c]); };
-  const cx = 7.5;
-  if (p.stage === "egg") {
-    const inEgg = (x, y) => { const dx = (x - cx) / 5, dy = (y - 8.5) / (y < 8.5 ? 7 : 6); return dx * dx + dy * dy <= 1; };
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (inEgg(x, y)) {
-      const edge = !inEgg(x - 1, y) || !inEgg(x + 1, y) || !inEgg(x, y - 1) || !inEgg(x, y + 1);
-      put(x, y, edge ? COLOURS.eggLine : COLOURS.egg);
-    }
-    [[6, 6], [8, 8], [5, 10], [10, 10], [9, 5]].forEach(([x, y]) => put(x, y, COLOURS.body));
-  } else {
-    const r = p.size === "adult" ? 6.9 : p.size === "teen" ? 6.1 : 5.3;
-    const cy = 15 - r - 1;
-    const body = p.stage === "dead" ? COLOURS.dead : p.mood === "sick" ? COLOURS.sick : COLOURS.body;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const dx = (x - cx) / r, dy = (y - cy) / (r * 0.92);
-      if (dx * dx + dy * dy <= 1) put(x, y, body);
-    }
-    const top = Math.round(cy - r * 0.92);
-    if (p.size !== "baby") { put(Math.round(cx - r * 0.55), top, body); put(Math.round(cx + r * 0.55), top, body);
-      put(Math.round(cx - r * 0.55), top - 1, body); put(Math.round(cx + r * 0.55), top - 1, body); }
-    if (p.size === "adult") { put(Math.round(cx - 3), 15, body); put(Math.round(cx + 3), 15, body); }
-    const ey = Math.round(cy - 1), lx = Math.round(cx - 2), rx = Math.round(cx + 2), my = ey + 3;
-    const f = p.stage === "dead" ? COLOURS.eggLine : COLOURS.face;
-    switch (p.mood) {
-      case "happy": [lx, rx].forEach((x) => { put(x - 1, ey + 1, f); put(x, ey, f); put(x + 1, ey + 1, f); });
-        put(lx + 1, my, f); put(lx + 2, my + 1, f); put(rx - 2, my + 1, f); put(rx - 1, my, f);
-        put(lx - 1, my - 1, COLOURS.cheek); put(rx + 1, my - 1, COLOURS.cheek); break;
-      case "peckish": [lx, rx].forEach((x) => { put(x, ey, f); put(x, ey + 1, f); });
-        for (let x = lx + 1; x <= rx - 1; x++) put(x, my, f); break;
-      case "grumpy": put(lx - 1, ey - 1, f); put(lx, ey, f); put(rx + 1, ey - 1, f); put(rx, ey, f);
-        put(lx, ey + 1, f); put(rx, ey + 1, f);
-        put(lx + 1, my + 1, f); put(lx + 2, my, f); put(rx - 1, my + 1, f); put(rx - 2, my, f); break;
-      case "sick": [lx, rx].forEach((x) => { put(x - 1, ey + 1, f); put(x, ey + 1, f); });
-        put(lx + 1, my, f); put(lx + 2, my + 1, f); put(rx - 1, my, f); put(rx - 2, my + 1, f);
-        put(rx + 3, ey - 2, "#7FB3D5"); put(rx + 3, ey - 1, "#7FB3D5"); break;
-      case "dead": [lx, rx].forEach((x) => { put(x - 1, ey - 1, f); put(x + 1, ey - 1, f); put(x, ey, f); put(x - 1, ey + 1, f); put(x + 1, ey + 1, f); });
-        for (let x = lx + 1; x <= rx - 1; x++) put(x, my, f); break;
-    }
+  const N = 16, grid = new Map();
+  const put = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < N && y < N) grid.set(`${x},${y}`, c); };
+  const sym = (x, y, c) => { put(x, y, c); put(N - 1 - Math.round(x), y, c); };   // draw on the left, mirror to the right
+  const s = p.species || "cat";
+  const mood = p.mood;
+  const body = mood === "dead" ? DEAD : mood === "sick" ? SICK[s] : BODY[s];
+  const accent = mood === "dead" ? "#A8998A" : DARK;
+  const grown = p.grown;
+  const cx = 7.5, r = grown ? 4.6 : 5.0, cy = grown ? 6.2 : 9.0;
+  const disc = (ox, oy, rx, ry, c) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = (x - ox) / rx, dy = (y - oy) / ry; if (dx * dx + dy * dy <= 1) put(x, y, c); } };
+  const top = Math.round(cy - r);
+  if (s === "cat") { [[3, 1], [4, 1], [5, 1], [3, 0], [4, 0], [3, -1]].forEach(([x, dy]) => sym(x, top + dy, body)); }
+  if (s === "gremlin") for (let i = 0; i < 4; i++) { const lift = Math.floor(i / 2); sym(3 - i, Math.round(cy) - 1 - lift, body); if (i < 3) sym(3 - i, Math.round(cy) - lift, body); }
+  if (s === "bird") { sym(7, top - 1, body); sym(6, top - 2, body); }
+  if (grown) {
+    disc(cx, 12.6, 3.6, 2.6, body);
+    sym(5, 15, body);
+    if (s === "cat") { put(cx + 4, 13, body); put(cx + 5, 12, body); put(cx + 5, 11, body); }
+    if (s === "dog") { put(cx + 4, 12, body); put(cx + 5, 11, body); }
+    if (s === "bird") { sym(3, 12, accent); sym(3, 13, accent); }
+    if (s === "gremlin") sym(4, 15, body);
+  } else sym(5, 15, body);
+  disc(cx, cy, r, r * 0.92, body);
+  if (s === "dog") for (let y = Math.round(cy - 2); y <= Math.round(cy + 2); y++) sym(grown ? 3 : 2, y, accent);
+  const ey = Math.round(cy - 1), lx = 5, rx = 10, my = ey + 3;
+  const f = mood === "dead" ? "#6C151E" : FACE;
+  const beak = s === "bird";
+  const smile = () => { if (!beak) { put(lx + 1, my, f); put(lx + 2, my + 1, f); put(rx - 2, my + 1, f); put(rx - 1, my, f); } };
+  const flat = () => { if (!beak) for (let x = lx + 1; x <= rx - 1; x++) put(x, my, f); };
+  const frown = () => { if (!beak) { put(lx + 1, my + 1, f); put(lx + 2, my, f); put(rx - 2, my, f); put(rx - 1, my + 1, f); } };
+  switch (mood) {
+    case "happy": [lx, rx].forEach((x) => { put(x - 1, ey + 1, f); put(x, ey, f); put(x + 1, ey + 1, f); }); smile(); put(lx - 1, my - 1, CHEEK); put(rx + 1, my - 1, CHEEK); break;
+    case "peckish": [lx, rx].forEach((x) => { put(x, ey, f); put(x, ey + 1, f); }); flat(); break;
+    case "grumpy": put(lx - 1, ey - 1, f); put(lx, ey, f); put(rx + 1, ey - 1, f); put(rx, ey, f); put(lx, ey + 1, f); put(rx, ey + 1, f); frown(); break;
+    case "sick": [lx, rx].forEach((x) => { put(x - 1, ey + 1, f); put(x, ey + 1, f); }); frown(); put(rx + 3, ey - 2, "#7FB3D5"); put(rx + 3, ey - 1, "#7FB3D5"); break;
+    case "dead": [lx, rx].forEach((x) => { put(x - 1, ey - 1, f); put(x + 1, ey - 1, f); put(x, ey, f); put(x - 1, ey + 1, f); put(x + 1, ey + 1, f); }); flat(); break;
+    default: break;
   }
-  const s = N * px;
-  return `<svg class="pet-sprite ${p.mood}" viewBox="0 0 ${N} ${N}" width="${s}" height="${s}" shape-rendering="crispEdges" role="img" aria-label="${p.word}">${
-    cells.map(([x, y, c]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`).join("")}</svg>`;
+  if (beak) { sym(6, my - 1, BEAK); sym(7, my - 1, BEAK); sym(7, my, BEAK); }
+  if (s === "cat" && mood !== "dead") { put(lx - 3, my - 1, f); put(rx + 3, my - 1, f); }
+  if (s === "dog") sym(7, my - 1, accent);
+  if (s === "gremlin" && mood !== "dead") sym(lx + 1, my + 1, FACE);
+  const size = N * px;
+  return `<svg class="pet-sprite ${mood}" viewBox="0 0 ${N} ${N}" width="${size}" height="${size}" shape-rendering="crispEdges" role="img" aria-label="${p.word}">${
+    [...grid].map(([k, c]) => { const [x, y] = k.split(","); return `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`; }).join("")}</svg>`;
 };
-
-export const allPets = (ev, today) => KIDS.map((k) => petState(ev, k, today));

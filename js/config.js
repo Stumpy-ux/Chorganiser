@@ -2,9 +2,9 @@
 // Edit this file to change names or connect Firebase.
 
 // Shown in the account menu so you can check a phone has the latest version.
-export const VERSION = "1.40";
-// Pet is built but hidden until the design is agreed.
-export const PET_ON = false;
+export const VERSION = "1.41";
+// Pet on/off switch.
+export const PET_ON = true;
 
 export const KIDS = ["Holly", "Emma", "Ben"];
 export const PARENTS = ["Mum", "Dad"];
