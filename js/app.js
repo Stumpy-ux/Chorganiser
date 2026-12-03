@@ -200,23 +200,23 @@ function flagView(ev) {
 
 // Ladder as it will play out next: one job a night, so if the top of Putting away
 // is already top of Washing, the next person moves up (nothing greyed out).
-// For each job: who's on it now (already slotted), then who's next — in ladder order, without the ones on it now.
+// For each job: the next three in order. Whoever's already on it (shown on the Dishes card) goes to the bottom,
+// since that's where they land once they're signed off.
 function nextUp(ev, day) {
   const st = R.jobStatus(ev, day);
   return JOBS.map((j) => {
     const now = [...new Set(st.filter((s) => s.job.id === j.id && s.kid).map((s) => s.kid))];
-    const next = R.ladder(ev, j.id).filter((k) => !now.includes(k) && !R.onLeave(ev, k, day));
-    return [j, now, next];
+    const lad = R.ladder(ev, j.id);
+    return [j, [...lad.filter((k) => !now.includes(k)), ...lad.filter((k) => now.includes(k))]];
   });
 }
 
 function ladderView(ev, day) {
   return `<section class="card"><h2 class="h">Next up — ladder</h2>
-    <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, now, next]) => `<div><div class="h">${esc(j.name)}</div>
-      ${now.map((k) => `<div class="rung now"><b>Now</b>${esc(k)}</div>`).join("")}
-      ${next.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("") || `<div class="rung"><b>–</b>Nobody free</div>`}</div>`).join("")}
+    <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, order]) => `<div><div class="h">${esc(j.name)}</div>
+      ${order.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}${R.onLeave(ev, k, day) ? " (away)" : ""}</div>`).join("")}</div>`).join("")}
     </div></div>
-    <p class="note">“Now” is who’s on it. 1 is next once they’re signed off. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up. Miss it and you stay at the top.</p>
+    <p class="note">1 is next once today’s jobs are signed off. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up. Miss it and you stay at the top.</p>
   </section>`;
 }
 
