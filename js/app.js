@@ -86,7 +86,6 @@ function roleView(s) {
     <div class="desc">Everyone’s on leave — Mum or Dad.</div></div>`;
   let actions = "";
   if (isParent()) {
-    const lastId = (s.signoff || s.parentDid || s.pushed)?.id;
     if (s.state === "todo" || s.state === "pushed") {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button>
         <button class="btn outline" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button></div>
@@ -100,8 +99,6 @@ function roleView(s) {
         <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button></div>`;
-    } else if (lastId) {
-      actions = `<div class="links"><button class="link" data-a="undo" data-id="${lastId}">Undo</button></div>`;
     }
   } else if (s.kid === S.me && (s.state === "todo" || s.state === "pushed")) {
     actions = `<div class="btns"><button class="btn primary" data-a="done-claim" data-job="${s.job.id}">✓ I’ve done it</button></div>`;
@@ -118,8 +115,8 @@ function dishesView(ev, day) {
   const finished = R.loadsToday(ev, day);
   const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
     const who = e.type === "signoff" ? e.kid : `${e.by} (for ${e.kid})`;
-    return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small></div>`; }).join("")}</div>` : "";
-  return `<p class="note">${finished.length ? "Next load" : "First load"}: one washes, one puts away. When both are signed off, the next load goes to whoever’s next on the ladder.</p>
+    return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
+  return `<p class="note">Up now. As soon as a job is signed off, the next person on that ladder moves up.</p>
     ${st.map(roleView).join("")}${doneList}`;
 }
 
@@ -145,7 +142,7 @@ function dinnerView(ev, day) {
   return `<section class="card"><h2 class="h">Dinner &amp; help</h2>
     ${thanks}
     ${isParent() ? `<div class="panel"><b>Who cooked?</b>${chips("cooked", d.cooked)}<b>Who helped?</b>${chips("helped", d.helped)}</div>
-      <p class="note">If a kid cooks, Mum or Dad covers their half of the load. Signing off the cooking counts as their turn.</p>` : ""}
+      <p class="note">If a kid cooks, Mum or Dad covers their dishes job. Signing off the cooking counts as their turn.</p>` : ""}
   </section>`;
 }
 
@@ -208,7 +205,7 @@ function ladderView(ev, day) {
     <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, order]) => `<div><div class="h">${esc(j.name)}</div>${
       order.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("")}</div>`).join("")}
     </div></div>
-    <p class="note">Top is next up. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up — one job per load. Miss a load and you stay at the top.</p>
+    <p class="note">Top is next up. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up — never both jobs at once while others are home. Miss it and you stay at the top.</p>
   </section>`;
 }
 

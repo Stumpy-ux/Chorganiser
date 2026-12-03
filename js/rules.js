@@ -88,68 +88,66 @@ export const ladder = (ev, jobId, maxTs = Infinity) => {
   });
 };
 
-// ---------- loads ----------
-// Dishes work in LOADS, not days: one washer + one put-away per load, as many loads a day as needed.
-// A load is finished when both halves are done (signed off, or "I did it" by Mum or Dad).
-// The next load's pair is then taken from the ladders as they stood when the last load finished.
+// ---------- dishes ----------
+// Each job (washing, putting away) moves up its own ladder as soon as it's signed off.
+// As many loads a day as needed — no lunch/dinner split.
 const isCompletion = (e, job) => (e.type === "signoff" || e.type === "parentdid") && e.job === job;
+const lastCompletion = (ev, job) => ev.filter((e) => isCompletion(e, job)).sort((a, b) => a.ts - b.ts).pop() || null;
+const latest = (list) => list.sort((a, b) => a.ts - b.ts).pop() || null;
 
-export const loadState = (ev) => {
-  const comp = {};
-  for (const j of JOBS) comp[j.id] = ev.filter((e) => isCompletion(e, j.id)).sort((a, b) => a.ts - b.ts);
-  const L = Math.min(...JOBS.map((j) => comp[j.id].length)); // loads fully finished
-  const r = lastReset(ev);
-  const startTs = L === 0 ? (r ? r.ts : -Infinity) : Math.max(...JOBS.map((j) => comp[j.id][L - 1].ts));
-  return { comp, L, startTs };
-};
-
-// Who holds each half of the current load. One job each per load, so catching up is spread out:
-// if the top person already has the other half, the next person home takes this one.
-// Only if nobody else is home does one kid get both. A parent "reassign" overrides this for the current load.
+// Who's up now on each job.
+// - Cooked: if a kid cooked while holding a job, that job stays with them until Mum or Dad cover it.
+// - Reassign: Mum or Dad can give the current turn to someone else.
+// - Otherwise the top of the ladder who's home. Nobody is shown on both jobs while someone else is home:
+//   the job that has been waiting longer keeps the person, the other goes to the next one down.
 export const assignment = (ev, day) => {
-  const { startTs } = loadState(ev);
+  const info = JOBS.map((job) => {
+    const last = lastCompletion(ev, job.id);
+    const since = last ? last.ts : -Infinity;
+    const cook = latest(ev.filter((e) => e.type === "cooked" && e.ts > since && (e.jobs || []).includes(job.id)));
+    const re = latest(ev.filter((e) => e.type === "reassign" && e.job === job.id && e.ts > since));
+    const home = ladder(ev, job.id).filter((k) => !onLeave(ev, k, day));
+    return { id: job.id, since, fixed: cook ? cook.kid : re ? re.to : null, home };
+  });
   const out = {};
+  // Fixed holders first, then the job waiting longest gets first pick.
+  const order = [...info].sort((a, b) => (a.fixed ? 0 : 1) - (b.fixed ? 0 : 1) || a.since - b.since);
   const taken = new Set();
-  for (const job of JOBS) {
-    const re = ev.filter((e) => e.type === "reassign" && e.job === job.id && e.ts > startTs).sort((a, b) => a.ts - b.ts).pop();
-    if (re) { out[job.id] = re.to; taken.add(re.to); continue; }
-    const home = ladder(ev, job.id, startTs).filter((k) => !onLeave(ev, k, day));
-    out[job.id] = home.find((k) => !taken.has(k)) || home[0] || null;
-    if (out[job.id]) taken.add(out[job.id]);
+  for (const j of order) {
+    out[j.id] = j.fixed || j.home.find((k) => !taken.has(k)) || j.home[0] || null;
+    if (out[j.id]) taken.add(out[j.id]);
   }
   return out;
 };
 
-// Status of each half of the current load.
+// Status of who's up now on each job.
 export const jobStatus = (ev, day) => {
-  const { comp, L, startTs } = loadState(ev);
   const who = assignment(ev, day);
   return JOBS.map((job) => {
     const kid = who[job.id];
-    const done = comp[job.id][L] || null;
-    const cooked = kid ? ev.filter((e) => e.type === "cooked" && e.kid === kid && e.ts > startTs && (e.jobs || []).includes(job.id)).pop() || null : null;
-    const pushed = ev.filter((e) => e.type === "push" && e.job === job.id && e.ts > startTs && e.date === day).pop() || null;
-    // Kid has tapped "I've done it" on this half of the current load — waiting for Mum or Dad.
-    const claimed = !done && kid ? ev.filter((e) => e.type === "done_claim" && e.job === job.id && e.kid === kid && e.ts > startTs).pop() || null : null;
+    const last = lastCompletion(ev, job.id);
+    const since = last ? last.ts : -Infinity;
+    const cooked = kid ? latest(ev.filter((e) => e.type === "cooked" && e.kid === kid && e.ts > since && (e.jobs || []).includes(job.id))) : null;
+    const pushed = latest(ev.filter((e) => e.type === "push" && e.job === job.id && e.ts > since && e.date === day));
+    // Kid has tapped "I've done it" — waiting for Mum or Dad.
+    const claimed = kid ? latest(ev.filter((e) => e.type === "done_claim" && e.job === job.id && e.kid === kid && e.ts > since)) : null;
     let state = "todo";
-    if (done && done.type === "signoff") state = "done";
-    else if (done) state = cooked ? "cooked_covered" : "parentdid";
-    else if (cooked) state = "cooked";
+    if (cooked) state = "cooked";
     else if (claimed) state = "claimed";
     else if (pushed) state = "pushed";
-    return { job, kid, state, signoff: done && done.type === "signoff" ? done : null, parentDid: done && done.type === "parentdid" ? done : null, cooked, pushed, claimed, load: L + 1 };
+    return { job, kid, state, cooked, pushed, claimed, last };
   });
 };
 
-// Loads finished today (for the "done today" list).
-export const loadsToday = (ev, day) => {
-  const { comp } = loadState(ev);
-  return JOBS.flatMap((j) => comp[j.id].filter((e) => e.date === day)).sort((a, b) => a.ts - b.ts);
-};
+// Everything signed off today (for the "done today" list).
+export const loadsToday = (ev, day) =>
+  ev.filter((e) => JOBS.some((j) => isCompletion(e, j.id)) && e.date === day).sort((a, b) => a.ts - b.ts);
 
-// Halves of the current load a kid holds and hasn't done yet (used when logging that they cooked).
-export const jobsHeld = (ev, kid, day) =>
-  jobStatus(ev, day).filter((s) => s.kid === kid && !s.signoff && !s.parentDid).map((s) => s.job.id);
+// Jobs a kid is up for right now (used when logging that they cooked).
+export const jobsHeld = (ev, kid, day) => {
+  const who = assignment(ev, day);
+  return JOBS.filter((j) => who[j.id] === kid).map((j) => j.id);
+};
 
 // Extra loads of dishes Mum or Dad do outside the ladder (e.g. a lunchtime load). Logged, ladder unaffected.
 export const extraLoads = (ev, day) => ev.filter((e) => e.type === "extra_dishes" && e.date === day).sort((a, b) => a.ts - b.ts);

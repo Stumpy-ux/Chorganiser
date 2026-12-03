@@ -29,7 +29,7 @@ test("parent 'I did it' does not move the kid", () => {
   const kid = R.assignment([], day).wash;
   const ev = [E({ type: "parentdid", kid, job: "wash", date: day, by: "Dad" })];
   assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
-  assert.equal(R.jobStatus(ev, day)[0].state, "parentdid");
+  assert.equal(R.loadsToday(ev, day).length, 1);
 });
 
 test("cooking counts as the cook's turn for the job they held", () => {
@@ -48,13 +48,12 @@ test("leave skips a kid; they stay top for when they're back", () => {
   assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
 });
 
-test("reassign overrides the ladder for the current load only", () => {
+test("reassign overrides the ladder for the current turn only", () => {
   const day = "2026-12-03";
   const ev = [E({ type: "reassign", job: "wash", date: day, to: "Ben" })];
   assert.equal(R.assignment(ev, day).wash, "Ben");
-  const a = R.assignment(ev, day);
-  ev.push(E({ type: "signoff", kid: a.wash, job: "wash", date: day }), E({ type: "signoff", kid: a.away, job: "away", date: day }));
-  assert.notEqual(R.assignment(ev, day).wash, "Ben"); // next load back on the ladder
+  ev.push(E({ type: "signoff", kid: "Ben", job: "wash", date: day }));
+  assert.notEqual(R.assignment(ev, day).wash, "Ben"); // next turn back on the ladder
 });
 
 test("one job a night: top of both -> next person takes the second job", () => {
@@ -192,13 +191,14 @@ test("loads: a load signed off mid-day means the next load goes to the next pers
   assert.equal(R.loadsToday(ev, day).length, 2);
 });
 
-test("loads: half a load done keeps the same pair until the other half is done", () => {
+test("each job moves up as soon as it's signed off; the other job keeps its person", () => {
   const day = "2026-12-03";
   const first = R.assignment([], day);
   const ev = [E({ type: "signoff", kid: first.wash, job: "wash", date: day })];
-  assert.deepEqual(R.assignment(ev, day), first);
-  assert.equal(R.jobStatus(ev, day)[0].state, "done");
-  assert.equal(R.jobStatus(ev, day)[1].state, "todo");
+  const now = R.assignment(ev, day);
+  assert.notEqual(now.wash, first.wash);
+  assert.equal(now.away, first.away);     // put-away person unchanged
+  assert.notEqual(now.wash, now.away);    // never shown on both while others are home
 });
 
 test("loads: parent 'I did it' finishes the half but the kid stays top for the next load", () => {
@@ -226,7 +226,8 @@ test("kid says done: waits for approval; approve completes, decline clears", () 
   assert.equal(R.jobStatus([claim], day)[0].state, "claimed");
   assert.equal(R.ladder([claim], "wash").at(-1) === a.wash, false); // a claim alone doesn't count
   const approved = [claim, E({ type: "signoff", kid: a.wash, job: "wash", date: day })];
-  assert.equal(R.jobStatus(approved, day)[0].state, "done");
+  assert.equal(R.loadsToday(approved, day).length, 1);
+  assert.notEqual(R.assignment(approved, day).wash, a.wash);
   const declined = R.live([claim, E({ type: "undo", target: claim.id })]);
   assert.equal(R.jobStatus(declined, day)[0].state, "todo");
 });
