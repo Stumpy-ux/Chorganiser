@@ -64,7 +64,7 @@ function signinView() {
     <div class="sub">Pick your name, then enter your PIN.</div></header>
     <main><div class="people">${[...KIDS, ...PARENTS].map((n) =>
       `<button class="person" data-a="pick-person" data-v="${esc(n)}">${av(n)}${esc(n)}${PARENTS.includes(n) ? "<small>Parent</small>" : ""}</button>`).join("")}</div>
-    <p class="note">Once you’re in, this phone stays signed in as you. Mum or Dad signs off every job.</p></main>`;
+    <p class="note">Once you’re in, this phone stays signed in as you. Tap “I’ve done it” when you finish — Mum or Dad approve it.</p></main>`;
 }
 
 // ---------- today ----------
@@ -76,6 +76,7 @@ function statusLine(s) {
     case "cooked": return `<div class="status info">${esc(s.kid)} cooked dinner — Mum or Dad covers this</div>`;
     case "cooked_covered": return `<div class="status done">✓ ${esc(s.parentDid.by)} covered — ${esc(s.kid)} cooked</div>`;
     case "pushed": return `<div class="status todo">Pushed to tomorrow</div>`;
+    case "claimed": return `<div class="status info">${esc(s.kid)} says it’s done — waiting for Mum or Dad</div>`;
     default: return `<div class="status todo">To do — Mum or Dad signs off</div>`;
   }
 }
@@ -92,11 +93,20 @@ function roleView(s) {
         <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button>
         ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
+    } else if (s.state === "claimed") {
+      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Approve</button>
+        <button class="btn outline" data-a="undo" data-id="${s.claimed.id}">Decline</button></div>
+        <div class="links"><button class="link" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button>
+        <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button></div>`;
     } else if (lastId) {
       actions = `<div class="links"><button class="link" data-a="undo" data-id="${lastId}">Undo</button></div>`;
     }
+  } else if (s.kid === S.me && (s.state === "todo" || s.state === "pushed")) {
+    actions = `<div class="btns"><button class="btn primary" data-a="done-claim" data-job="${s.job.id}">✓ I’ve done it</button></div>`;
+  } else if (s.kid === S.me && s.state === "claimed") {
+    actions = `<div class="links"><button class="link" data-a="undo" data-id="${s.claimed.id}">Cancel — not done yet</button></div>`;
   }
   return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
     <div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
@@ -226,14 +236,19 @@ function weekendView() {
   const meKid = KIDS.includes(S.me) ? S.me : null;
   const orderLine = st.order.map((k) => `${st.hasPicked(k) ? "✓ " : ""}${k}${st.away(k) ? " (away)" : ""}`).join("  →  ");
   const heading = st.turn ? (st.turn === meKid ? "Your turn to pick" : `${st.turn}’s turn to pick`) : "Everyone has picked";
-  const chores = st.chores.map(({ chore, pick, done }) => {
+  const chores = st.chores.map(({ chore, pick, done, claimed }) => {
     let right = "", extra = "";
     if (pick) {
       right = done ? `<div class="status done">✓ ${esc(pick.kid)} · signed off by ${esc(done.by)}</div>`
+        : claimed ? `<div class="status info">${esc(pick.kid)} says it’s done — waiting for Mum or Dad</div>`
         : `<div class="status todo">${esc(pick.kid)} — Mum or Dad signs off</div>`;
       if (isParent()) extra = done ? `<div class="links"><button class="link" data-a="undo" data-id="${done.id}">Undo sign-off</button></div>`
-        : `<div class="btns"><button class="btn primary" data-a="wk-done" data-pick="${pick.id}" data-kid="${esc(pick.kid)}" data-chore="${chore.id}">✓ Sign off</button></div>
+        : `<div class="btns"><button class="btn primary" data-a="wk-done" data-pick="${pick.id}" data-kid="${esc(pick.kid)}" data-chore="${chore.id}">✓ ${claimed ? "Approve" : "Sign off"}</button>
+           ${claimed ? `<button class="btn outline" data-a="undo" data-id="${claimed.id}">Decline</button>` : ""}</div>
            <div class="links"><button class="link" data-a="undo" data-id="${pick.id}">Remove pick</button></div>`;
+      else if (pick.kid === S.me && !done) extra = claimed
+        ? `<div class="links"><button class="link" data-a="undo" data-id="${claimed.id}">Cancel — not done yet</button></div>`
+        : `<div class="btns"><button class="btn primary" data-a="wk-claim" data-pick="${pick.id}" data-chore="${chore.id}">✓ I’ve done it</button></div>`;
     } else if (meKid) {
       const c = R.canPick(ev, wk, meKid, chore.id);
       right = c.ok ? `<button class="btn primary" data-a="wk-pick" data-chore="${chore.id}">${c.extra ? "Claim" : "Pick"}</button>`
@@ -387,6 +402,8 @@ const actions = {
   "leave-new": () => { S.sheet = { kind: "leave" }; },
   "reset-open": () => { S.sheet = { kind: "reset" }; },
   extra: (d) => add({ type: "extra_dishes", kid: d.kid }),
+  "done-claim": (d) => add({ type: "done_claim", kid: S.me, job: d.job }),
+  "wk-claim": (d) => add({ type: "weekend_claim", kid: S.me, pickId: d.pick, chore: d.chore, weekend: R.weekendKey(today()) }),
   "leave-approve": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
     const lv = { type: "leave", kid: r.kid, from: r.from, to: r.to, note: r.note || "", requestId: r.id };
     for (const f of ["fromTime", "toTime", "block"]) if (r[f]) lv[f] = r[f];

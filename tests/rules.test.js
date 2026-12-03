@@ -219,6 +219,18 @@ test("loads: cook's half is covered by a parent and counts as the cook's turn", 
   assert.notEqual(R.assignment(ev, day).wash, cook); // cook dropped down for the next load
 });
 
+test("kid says done: waits for approval; approve completes, decline clears", () => {
+  const day = "2026-12-03";
+  const a = R.assignment([], day);
+  const claim = E({ type: "done_claim", kid: a.wash, job: "wash", date: day });
+  assert.equal(R.jobStatus([claim], day)[0].state, "claimed");
+  assert.equal(R.ladder([claim], "wash").at(-1) === a.wash, false); // a claim alone doesn't count
+  const approved = [claim, E({ type: "signoff", kid: a.wash, job: "wash", date: day })];
+  assert.equal(R.jobStatus(approved, day)[0].state, "done");
+  const declined = R.live([claim, E({ type: "undo", target: claim.id })]);
+  assert.equal(R.jobStatus(declined, day)[0].state, "todo");
+});
+
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;

@@ -129,12 +129,15 @@ export const jobStatus = (ev, day) => {
     const done = comp[job.id][L] || null;
     const cooked = kid ? ev.filter((e) => e.type === "cooked" && e.kid === kid && e.ts > startTs && (e.jobs || []).includes(job.id)).pop() || null : null;
     const pushed = ev.filter((e) => e.type === "push" && e.job === job.id && e.ts > startTs && e.date === day).pop() || null;
+    // Kid has tapped "I've done it" on this half of the current load — waiting for Mum or Dad.
+    const claimed = !done && kid ? ev.filter((e) => e.type === "done_claim" && e.job === job.id && e.kid === kid && e.ts > startTs).pop() || null : null;
     let state = "todo";
     if (done && done.type === "signoff") state = "done";
     else if (done) state = cooked ? "cooked_covered" : "parentdid";
     else if (cooked) state = "cooked";
+    else if (claimed) state = "claimed";
     else if (pushed) state = "pushed";
-    return { job, kid, state, signoff: done && done.type === "signoff" ? done : null, parentDid: done && done.type === "parentdid" ? done : null, cooked, pushed, load: L + 1 };
+    return { job, kid, state, signoff: done && done.type === "signoff" ? done : null, parentDid: done && done.type === "parentdid" ? done : null, cooked, pushed, claimed, load: L + 1 };
   });
 };
 
@@ -206,7 +209,8 @@ export const weekendState = (ev, wk) => {
   const chores = WEEKEND_CHORES.map((c) => {
     const pick = picks.find((p) => p.chore === c.id);
     const done = pick && ev.find((e) => e.type === "weekend_done" && e.pickId === pick.id);
-    return { chore: c, pick, done };
+    const claimed = pick && !done ? ev.filter((e) => e.type === "weekend_claim" && e.pickId === pick.id).pop() || null : null;
+    return { chore: c, pick, done, claimed };
   });
   const lastWeek = (k) => prev.filter((p) => p.kid === k).map((p) => p.chore);
   return { order, turn, chores, lastWeek, hasPicked, away };
