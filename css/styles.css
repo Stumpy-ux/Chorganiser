@@ -168,3 +168,7 @@ nav button.on::before { background: var(--cream); }
   .sheet-bg { align-items: center; }
   .sheet { border-radius: 20px; max-width: 480px; }
 }
+
+/* Panels in a row stretch to the tallest one: keep their content at the top so pills never stretch into circles. */
+.panel { align-content: start; }
+.chips { align-items: flex-start; align-content: flex-start; }
