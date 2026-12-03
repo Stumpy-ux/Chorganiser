@@ -56,6 +56,13 @@ export const RULES = [
   { h: "Every week", li: [
     "Bins out for Monday isn’t one of the weekend picks. It still has to be done every weekend, by anyone, and it’s about five minutes.",
     "Recycling goes out every second Monday." ] },
+  { h: "Your pet", li: [
+    "You each have a pet. **It’s only fed by your own jobs** once they’re signed off — dishes, cooking, helping, claim jobs, weekend chores. Nobody else’s jobs touch it.",
+    "Starts as an egg. Your first signed-off job hatches it. It grows the longer it stays alive.",
+    "Go a couple of days without doing anything and it gets peckish, then grumpy, then sick.",
+    "**Seven days with nothing and it dies.** Your next signed-off job hatches a new egg.",
+    "Approved leave doesn’t count — it waits for you.",
+    "You see your own pet. Mum and Dad see all three." ] },
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",
     "**Every claim job is logged** — who did it and when.",

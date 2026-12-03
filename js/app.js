@@ -2,6 +2,7 @@
 import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
+import { petState, petLine, petSprite, allPets } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -221,6 +222,21 @@ function ladderView(ev, day) {
   </section>`;
 }
 
+// ---------- pet ----------
+// Kids see their own pet; Mum and Dad see all three.
+function petView(ev, day) {
+  if (!isParent()) {
+    const p = petState(ev, S.me, day);
+    return `<section class="card pet-card"><h2 class="h">${esc(p.name || "Your pet")}</h2>
+      <div class="panel pet"><div class="pet-stage">${petSprite(p, 8)}</div>
+        <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
+          <small>${p.stage === "egg" ? "Fed by your own signed-off jobs only." : `${p.stage === "dead" ? "Lived" : "Age"} ${p.age} day${p.age === 1 ? "" : "s"}${p.lives > 1 ? ` · life no. ${p.lives}` : ""}${p.fedToday ? " · fed today" : ""}`}</small>
+          ${p.stage !== "egg" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}</div></div></section>`;
+  }
+  return `<section class="card pet-card"><h2 class="h">Pets</h2><div class="pets">${allPets(ev, day).map((p) =>
+    `<div class="panel pet small"><div class="pet-stage">${petSprite(p, 5)}</div><b>${esc(p.kid)}${p.name ? ` · ${esc(p.name)}` : ""}</b><small>${esc(p.word)}${p.stage === "alive" && p.mood !== "happy" ? ` · ${p.hungry} day${p.hungry === 1 ? "" : "s"} unfed` : ""}</small></div>`).join("")}</div></section>`;
+}
+
 function todayView() {
   const ev = S.events, day = today();
   const waiting = isParent() ? R.leaveRequests(ev) : [];
@@ -233,7 +249,7 @@ function todayView() {
     <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section></div>
     <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
       ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section></div>
-    <div class="col stack">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
+    <div class="col stack">${petView(ev, day).replace('<section class="card pet-card">', `<section class="card pet-card" style="order:${isParent() ? 5 : 1}">`)}${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
       ${ladderView(ev, day).replace('<section class="card">', '<section class="card" style="order:4">')}</div>
   </main>`;
 }
@@ -367,6 +383,10 @@ function sheetView() {
   if (sh.kind === "reassign") {
     inner = `<h2 class="h">Give ${esc(jobName(sh.job).toLowerCase())} to</h2><div class="chips">${KIDS.map((k) =>
       `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reassign-to" data-job="${sh.job}" data-kid="${k}">${k}</button>`).join("")}</div>`;
+  } else if (sh.kind === "petname") {
+    inner = `<h2 class="h">Name your pet</h2><form data-f="petname" style="display:grid;gap:12px">
+      <input name="name" maxlength="16" required placeholder="Name" value="${esc(sh.name || "")}" autocomplete="off">
+      <button class="btn primary">Save</button></form>`;
   } else if (sh.kind === "leave") {
     inner = `<h2 class="h">${isParent() ? "Add leave" : "Ask for leave"}</h2><form data-f="leave" style="display:grid;gap:12px">
       ${isParent() ? `<label>Who<select name="kid">${KIDS.map((k) => `<option>${k}</option>`).join("")}</select></label>`
@@ -415,6 +435,7 @@ const actions = {
   push: (d) => add({ type: "push", kid: d.kid, job: d.job }),
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
+  "pet-name": () => { S.sheet = { kind: "petname", name: petState(S.events, S.me, today()).name }; },
   pull: async (d) => {
     if (d.bjob && d.bto) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: d.bto, pulled: true, bounced: true });
     else if (d.bjob) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: null, release: true, exclude: [d.kid, d.to], pulled: true, bounced: true });
@@ -481,6 +502,11 @@ document.addEventListener("submit", async (ev) => {
     if (data.wash === data.away) { alert("Pick different people to go first on washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
     await add({ type: "reset", start: { wash: data.wash, away: data.away } });
     S.sheet = null; S.screen = "today";
+  }
+  if (f.dataset.f === "petname") {
+    const name = String(data.name || "").trim().slice(0, 16);
+    if (name) await add({ type: "pet_name", kid: S.me, name });
+    S.sheet = null;
   }
   if (f.dataset.f === "leave") {
     if (`${data.to}T${data.toTime}` <= `${data.from}T${data.fromTime}`) { alert("‘Back’ has to be after ‘Leaving’."); return; }

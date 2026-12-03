@@ -1,6 +1,7 @@
 // Run with: node tests/rules.test.js
 import assert from "node:assert/strict";
 import * as R from "../js/rules.js";
+import * as P from "../js/pet.js";
 
 let id = 0, ts = 0;
 const E = (o) => ({ id: `e${++id}`, ts: ++ts, ...o });
@@ -206,6 +207,34 @@ test("leave: Mum or Dad can mark the leaving day and the day back as off dishes"
   assert.equal(R.onLeave([E({ ...lv, offStart: true })], "Ben", "2026-12-10"), true);
   assert.equal(R.onLeave([E({ ...lv, offStart: true })], "Ben", "2026-12-12"), false);
   assert.equal(R.onLeave([E({ ...lv, offEnd: true })], "Ben", "2026-12-12"), true);
+});
+
+test("pet: egg until first job, mood drops with days unfed, dies after 7, next job hatches a new one", () => {
+  const start = E({ type: "reset", date: "2026-12-01", start: { wash: "Holly", away: "Emma" } });
+  const ev = [start];
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").stage, "egg");
+  ev.push(E({ type: "signoff", kid: "Ben", job: "wash", date: "2026-12-02" }));
+  assert.equal(P.petState(ev, "Ben", "2026-12-02").mood, "happy");
+  assert.equal(P.petState(ev, "Ben", "2026-12-02").fedToday, true);
+  assert.equal(P.petState(ev, "Ben", "2026-12-04").mood, "happy");     // 1 day unfed
+  assert.equal(P.petState(ev, "Ben", "2026-12-06").mood, "peckish");   // 3
+  assert.equal(P.petState(ev, "Ben", "2026-12-08").mood, "grumpy");    // 5
+  assert.equal(P.petState(ev, "Ben", "2026-12-09").mood, "sick");      // 6
+  assert.equal(P.petState(ev, "Ben", "2026-12-10").stage, "dead");     // 7
+  ev.push(E({ type: "claim_done", kid: "Ben", job: "oven_trays", date: "2026-12-12" }));
+  const p = P.petState(ev, "Ben", "2026-12-12");
+  assert.equal(p.stage, "alive"); assert.equal(p.lives, 2); assert.equal(p.deaths, 1); assert.equal(p.age, 0);
+  // someone else's jobs don't feed Ben's pet
+  ev.push(E({ type: "signoff", kid: "Holly", job: "wash", date: "2026-12-15" }));
+  assert.equal(P.petState(ev, "Ben", "2026-12-16").hungry, 3);
+});
+
+test("pet: approved leave freezes it", () => {
+  const ev = [E({ type: "reset", date: "2026-12-01", start: { wash: "Holly", away: "Emma" } }),
+    E({ type: "signoff", kid: "Emma", job: "wash", date: "2026-12-01" }),
+    E({ type: "leave", kid: "Emma", from: "2026-12-02", fromTime: "00:00", to: "2026-12-12", toTime: "23:59" })];
+  const p = P.petState(ev, "Emma", "2026-12-13");
+  assert.equal(p.stage, "alive"); assert.equal(p.hungry, 0);
 });
 
 test("weekend: if every chore you're due is taken, you can take what's left", () => {
