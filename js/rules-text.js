@@ -59,5 +59,6 @@ export const RULES = [
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",
     "**Every claim job is logged** — who did it and when.",
+    "Mum and Dad log any extra dishes loads they do as claim jobs. That doesn’t move anyone on the ladder.",
     "**Claim jobs are watched.** If one of you has done more than half of the last 10 claim jobs, the app flags it to Mum and Dad, with the numbers for each of you." ] },
 ];

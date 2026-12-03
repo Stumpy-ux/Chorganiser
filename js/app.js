@@ -159,6 +159,7 @@ function dinnerView(ev, day) {
 
 // Jobs that can happen several times a day (laundry loads, towels): every one gets logged.
 function repeatClaimRow(ev, c, day) {
+  if (c.parents && !isParent()) return "";
   const done = ev.filter((e) => e.type === "claim_done" && e.job === c.id && e.date === day).sort((a, b) => a.ts - b.ts);
   const doneClaims = new Set(done.map((d) => d.claimId).filter(Boolean));
   const pending = ev.filter((e) => e.type === "claim" && e.job === c.id && e.date === day && !doneClaims.has(e.id));
@@ -168,7 +169,7 @@ function repeatClaimRow(ev, c, day) {
       <button class="btn outline" data-a="undo" data-id="${p.id}">Decline</button></div>`
     : `<div class="status todo">${esc(p.kid)} — waiting for sign-off</div>`).join("");
   const action = isParent()
-    ? `<small>Who did one?</small><div class="chips">${[...KIDS, ...PARENTS].map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>`
+    ? `<small>Who did one?</small><div class="chips">${(c.parents ? PARENTS : [...KIDS, ...PARENTS]).map((k) => `<button class="chip" data-a="claim-done" data-job="${c.id}" data-kid="${k}" data-day="${day}">${k}</button>`).join("")}</div>`
     : `<button class="btn primary small" data-a="claim" data-job="${c.id}" data-day="${day}">I did one</button>`;
   return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b><small>${esc(c.desc)}${done.length ? ` · ${done.length} today` : ""}</small></div>${isParent() ? "" : action}</div>
     ${doneList}${pendList}${isParent() ? action : ""}</div>`;
