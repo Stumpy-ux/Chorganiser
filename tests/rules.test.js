@@ -43,7 +43,7 @@ test("cooking counts as the cook's turn for the job they held", () => {
 test("leave skips a kid; they stay top for when they're back", () => {
   const day = "2026-12-03";
   const kid = R.assignment([], day).wash;
-  const ev = [E({ type: "leave", kid, from: day, to: day, date: day })];
+  const ev = [E({ type: "leave", kid, from: day, to: day, fromTime: "00:00", toTime: "23:59", date: day })];
   assert.notEqual(R.assignment(ev, day).wash, kid);
   assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
 });
@@ -55,8 +55,7 @@ test("reassign overrides the ladder for that day only", () => {
   assert.equal(R.assignment(ev, "2026-12-04").wash, R.assignment([], "2026-12-04").wash);
 });
 
-test("same kid can hold both jobs", () => {
-  // Make Emma and Ben have done both jobs recently; Holly never -> Holly tops both
+test("one job a night: top of both -> next person takes the second job", () => {
   const ev = [
     E({ type: "signoff", kid: "Emma", job: "wash", date: "2026-12-01" }),
     E({ type: "signoff", kid: "Ben", job: "wash", date: "2026-12-02" }),
@@ -64,7 +63,29 @@ test("same kid can hold both jobs", () => {
     E({ type: "signoff", kid: "Ben", job: "away", date: "2026-12-02" }),
   ];
   const a = R.assignment(ev, "2026-12-03");
+  assert.equal(a.wash, "Holly"); assert.notEqual(a.away, "Holly");
+});
+
+test("only one kid home -> they do both", () => {
+  const day = "2026-12-03";
+  const ev = ["Emma", "Ben"].map((k) => E({ type: "leave", kid: k, from: day, to: day, fromTime: "00:00", toTime: "23:59" }));
+  const a = R.assignment(ev, day);
   assert.equal(a.wash, "Holly"); assert.equal(a.away, "Holly");
+});
+
+test("catch-up: back from a week away, stays top until counts match, one job a night", () => {
+  let ev = []; let day = "2026-12-01";
+  const away = { kid: "Ben", from: "2026-12-01", fromTime: "00:00", to: "2026-12-07", toTime: "23:59" };
+  ev.push(E({ type: "leave", ...away }));
+  for (let i = 0; i < 21; i++) {
+    const a = R.assignment(ev, day);
+    if (i >= 7) assert.ok(a.wash !== a.away, "never both while others are home");
+    for (const job of ["wash", "away"]) ev.push(E({ type: "signoff", kid: a[job], job, date: day }));
+    day = R.addDays(day, 1);
+  }
+  const total = (k) => ev.filter((e) => e.type === "signoff" && e.kid === k).length;
+  // 21 nights x 2 jobs = 42; Ben missed a week but has caught up to within a turn of the others
+  assert.ok(Math.abs(total("Ben") - total("Holly")) <= 2, `Ben ${total("Ben")} vs Holly ${total("Holly")}`);
 });
 
 test("undo removes an event", () => {
@@ -140,13 +161,15 @@ test("leave request only counts once approved; decline clears it", () => {
   assert.equal(R.leaveRequests([req, no]).length, 0);
 });
 
-test("leave blocks: morning doesn't skip dishes, evening does", () => {
-  const day = "2026-12-03";
-  const kid = R.assignment([], day).wash;
-  const morning = E({ type: "leave", kid, from: day, to: day, block: "morning", date: day });
-  assert.equal(R.assignment([morning], day).wash, kid);
-  const evening = E({ type: "leave", kid, from: day, to: day, block: "evening", date: day });
-  assert.notEqual(R.assignment([evening], day).wash, kid);
+test("leave by date and time: only full days away are skipped", () => {
+  const kid = R.assignment([], "2026-12-06").wash;
+  // 6 pm Sunday 6th to 10 am Wednesday 9th -> Mon 7 and Tue 8 off; Sun and Wed still on
+  const lv = E({ type: "leave", kid, from: "2026-12-06", fromTime: "18:00", to: "2026-12-09", toTime: "10:00" });
+  assert.equal(R.onLeave([lv], kid, "2026-12-06"), false);
+  assert.equal(R.onLeave([lv], kid, "2026-12-07"), true);
+  assert.equal(R.onLeave([lv], kid, "2026-12-08"), true);
+  assert.equal(R.onLeave([lv], kid, "2026-12-09"), false);
+  assert.equal(R.awayAnyTime([lv], kid, "2026-12-06"), true);
 });
 
 test("extra loads by parents don't move the ladder", () => {

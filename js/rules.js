@@ -26,12 +26,23 @@ export const live = (events) => {
 export const lastReset = (ev) => ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop() || null;
 
 // ---------- leave ----------
-// Leave can be All day, Morning, Afternoon or Evening.
-// For the dishes only All day and Evening count; for weekend chores only All day counts.
-export const BLOCKS = { all: "All day", morning: "Morning", afternoon: "Afternoon", evening: "Evening" };
-const blockCounts = { dishes: ["all", "evening"], allday: ["all"], any: ["all", "morning", "afternoon", "evening"] };
-export const onLeave = (ev, kid, day, mode = "dishes") =>
-  ev.some((e) => e.type === "leave" && e.kid === kid && e.from <= day && day <= e.to && blockCounts[mode].includes(e.block || "all"));
+// Leave runs from a date + time to a date + time (e.g. 6 pm Sunday to 10 am Wednesday).
+// Only FULL days away count: the day someone leaves and the day they get back, they're still on the dishes.
+// (Older leave saved with a time block is still understood.)
+const OLD_BLOCKS = { all: ["00:00", "23:59"], morning: ["06:00", "12:00"], afternoon: ["12:00", "17:00"], evening: ["17:00", "23:59"] };
+export const leaveSpan = (e) => {
+  const b = OLD_BLOCKS[e.block] || OLD_BLOCKS.all;
+  return { start: `${e.from}T${e.fromTime || b[0]}`, end: `${e.to}T${e.toTime || b[1]}` };
+};
+export const onLeaveAt = (ev, kid, day, hhmm) => {
+  const t = `${day}T${hhmm}`;
+  return ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start <= t && t < end)(leaveSpan(e)));
+};
+export const onLeave = (ev, kid, day) =>
+  ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start <= `${day}T00:00` && end >= `${day}T23:59`)(leaveSpan(e)));
+// Any part of the day away (for the calendar).
+export const awayAnyTime = (ev, kid, day) =>
+  ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start < `${day}T23:59` && end > `${day}T00:00`)(leaveSpan(e)));
 
 // Kids ask for leave; it only counts once Mum or Dad approve it (which creates a "leave" event).
 export const leaveRequests = (ev) =>
@@ -58,31 +69,38 @@ const counts = (e, job) =>
   (e.type === "cooked" && Array.isArray(e.jobs) && e.jobs.includes(job));
 
 // Ladder order for a job, using everything recorded up to and including `throughDay`.
-// Top = did it longest ago = next up.
+// Top = has done this job the FEWEST times (since the last Start fresh); ties go to whoever did it longest ago.
+// So someone back from leave stays at the top until they've caught up their turns.
 export const ladder = (ev, jobId, throughDay) => {
   const jobIndex = JOBS.findIndex((j) => j.id === jobId);
   const order = seed(ev, jobIndex);
-  const last = {};
+  const last = {}, n = {};
   for (const e of ev) {
     if (!e.kid || e.date > throughDay || !counts(e, jobId)) continue;
+    n[e.kid] = (n[e.kid] || 0) + 1;
     const key = `${e.date}|${String(e.ts).padStart(15, "0")}`;
     if (!last[e.kid] || key > last[e.kid]) last[e.kid] = key;
   }
   return [...order].sort((a, b) => {
+    if ((n[a] || 0) !== (n[b] || 0)) return (n[a] || 0) - (n[b] || 0);
     const la = last[a] || "", lb = last[b] || "";
     if (la !== lb) return la < lb ? -1 : 1;
     return order.indexOf(a) - order.indexOf(b);
   });
 };
 
-// Who holds each job on a day. Each ladder runs on its own — the same kid can hold both.
-// A parent "reassign" for that day overrides the ladder.
+// Who holds each job on a day. One job a night each, so catching up is spread out:
+// if the top person already has a job tonight, the next person home takes this one.
+// Only if nobody else is home does one kid get both. A parent "reassign" overrides all of this.
 export const assignment = (ev, day) => {
   const out = {};
+  const taken = new Set();
   for (const job of JOBS) {
     const re = ev.filter((e) => e.type === "reassign" && e.job === job.id && e.date === day).sort((a, b) => a.ts - b.ts).pop();
-    if (re) { out[job.id] = re.to; continue; }
-    out[job.id] = ladder(ev, job.id, addDays(day, -1)).find((k) => !onLeave(ev, k, day)) || null;
+    if (re) { out[job.id] = re.to; taken.add(re.to); continue; }
+    const home = ladder(ev, job.id, addDays(day, -1)).filter((k) => !onLeave(ev, k, day));
+    out[job.id] = home.find((k) => !taken.has(k)) || home[0] || null;
+    if (out[job.id]) taken.add(out[job.id]);
   }
   return out;
 };
@@ -165,7 +183,7 @@ export const weekendState = (ev, wk) => {
   const picks = weekendPicks(ev, wk);
   const prev = weekendPicks(ev, addDays(wk, -7));
   const order = pickOrder(wk);
-  const away = (k) => onLeave(ev, k, wk, "allday") && onLeave(ev, k, addDays(wk, 1), "allday");
+  const away = (k) => onLeave(ev, k, wk) && onLeave(ev, k, addDays(wk, 1));
   const hasPicked = (k) => picks.some((p) => p.kid === k && !p.extra);
   const turn = order.find((k) => !hasPicked(k) && !away(k)) || null; // null = everyone has picked
   const chores = WEEKEND_CHORES.map((c) => {
