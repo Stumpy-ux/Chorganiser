@@ -106,29 +106,27 @@ test("weekend key: weekdays look ahead, Sunday looks back", () => {
   assert.equal(R.weekendKey("2026-12-06"), "2026-12-05"); // Sun
 });
 
-test("weekend: first pick by turn, then free-for-all; extras only once everyone has done one", () => {
-  const wk = "2026-12-12", prev = "2026-12-05";
-  const order = R.pickOrder(wk);
-  const ev = [E({ type: "weekend_pick", kid: order[0], chore: "toilet", weekend: prev, date: prev })];
-  // before the first pick, only the first picker can pick
-  assert.equal(R.canPick(ev, wk, order[1], "bathroom").ok, false);
-  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);      // did it last weekend
-  assert.equal(R.canPick(ev, wk, order[0], "bathroom").ok, true);
-  const p0 = E({ type: "weekend_pick", kid: order[0], chore: "bathroom", weekend: wk });
-  ev.push(p0);
-  // free-for-all: the other two can pick in any order
-  assert.equal(R.canPick(ev, wk, order[2], "floors").ok, true);
-  assert.equal(R.canPick(ev, wk, order[1], "floors").ok, true);
-  const p2 = E({ type: "weekend_pick", kid: order[2], chore: "floors", weekend: wk });
-  const p1 = E({ type: "weekend_pick", kid: order[1], chore: "vacuum", weekend: wk });
-  ev.push(p2, p1);
-  // nobody takes the leftover until all three are signed off as done
-  assert.equal(R.canPick(ev, wk, order[0], "toilet").why, "everyone does one first");
-  ev.push(E({ type: "weekend_done", pickId: p0.id }), E({ type: "weekend_done", pickId: p1.id }));
-  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);
-  ev.push(E({ type: "weekend_done", pickId: p2.id }));
-  const left = R.canPick(ev, wk, order[0], "toilet");
-  assert.equal(left.ok, true); assert.equal(left.extra, true);
+test("weekend: first pick by turn, then free-for-all; can't repeat a chore until you've done the rest", () => {
+  const wk = "2026-12-19", order = R.pickOrder(wk), k = order[0];
+  const did = (chore, weekend) => { const p = E({ type: "weekend_pick", kid: k, chore, weekend }); return [p, E({ type: "weekend_done", pickId: p.id })]; };
+  const ev = [...did("vacuum", "2026-12-05"), ...did("bathroom", "2026-12-12")];
+  assert.equal(R.canPick(ev, wk, order[1], "toilet").ok, false);            // first picker hasn't picked yet
+  assert.equal(R.canPick(ev, wk, k, "vacuum").why, "do toilet, floors first");
+  assert.equal(R.canPick(ev, wk, k, "bathroom").ok, false);
+  assert.equal(R.canPick(ev, wk, k, "toilet").ok, true);
+  ev.push(E({ type: "weekend_pick", kid: k, chore: "toilet", weekend: wk }));
+  assert.equal(R.canPick(ev, wk, order[2], "floors").ok, true);           // free-for-all now
+  assert.equal(R.canPick(ev, wk, k, "floors").why, "everyone picks one first");
+  ev.push(E({ type: "weekend_pick", kid: order[1], chore: "floors", weekend: wk }), E({ type: "weekend_pick", kid: order[2], chore: "bathroom", weekend: wk }));
+  const x = R.canPick(ev, wk, k, "vacuum"); assert.equal(x.ok, true); assert.equal(x.extra, true);
+});
+
+test("weekend: if every chore you're due is taken, you can take what's left", () => {
+  const wk = "2026-12-19", order = R.pickOrder(wk), k = order[1];
+  const did = (chore, weekend) => { const p = E({ type: "weekend_pick", kid: k, chore, weekend }); return [p, E({ type: "weekend_done", pickId: p.id })]; };
+  const ev = [...did("vacuum", "2026-11-28"), ...did("bathroom", "2026-12-05"), ...did("toilet", "2026-12-12"),
+    E({ type: "weekend_pick", kid: order[0], chore: "floors", weekend: wk })];
+  assert.equal(R.canPick(ev, wk, k, "vacuum").ok, true);
 });
 
 test("imbalance flag: one kid doing most claim jobs", () => {

@@ -259,11 +259,19 @@ export const weekendState = (ev, wk) => {
     const claimed = pick && !done ? ev.filter((e) => e.type === "weekend_claim" && e.pickId === pick.id).pop() || null : null;
     return { chore: c, pick, done, claimed };
   });
-  const lastWeek = (k) => prev.filter((p) => p.kid === k).map((p) => p.chore);
+  // Rotation: once you've done a chore, you can't pick it again until you've done all the others.
+  const history = (k) => ev.filter((e) => e.type === "weekend_pick" && e.kid === k && !e.extra && e.weekend < wk
+      && ev.some((d) => d.type === "weekend_done" && d.pickId === e.id))
+    .sort((x, y) => (x.weekend < y.weekend ? -1 : x.weekend > y.weekend ? 1 : x.ts - y.ts)).map((e) => e.chore);
+  const stillToDo = (k, choreId) => { // other chores k must do before choreId opens again
+    const h = history(k), i = h.lastIndexOf(choreId);
+    if (i < 0) return [];
+    const since = h.slice(i + 1);
+    return WEEKEND_CHORES.filter((c) => c.id !== choreId && !since.includes(c.id));
+  };
   const homeKids = KIDS.filter((k) => !away(k));
-  const hasDoneOne = (k) => chores.some((c) => c.pick && c.pick.kid === k && c.done);
-  const allDoneOne = homeKids.every(hasDoneOne);
-  return { order, first, turn, chores, lastWeek, hasPicked, away, allDoneOne, hasDoneOne };
+  const allPicked = homeKids.every(hasPicked);
+  return { order, first, turn, chores, stillToDo, hasPicked, away, allPicked };
 };
 
 // Can this kid pick this chore right now?
@@ -273,10 +281,15 @@ export const canPick = (ev, wk, kid, choreId) => {
   if (!c || c.pick) return { ok: false, why: "taken" };
   if (s.turn && s.turn !== kid) return { ok: false, why: `${s.turn} picks first` };
   if (!s.hasPicked(kid)) {
-    if (s.lastWeek(kid).includes(choreId)) return { ok: false, why: "you did this last weekend" };
+    const need = s.stillToDo(kid, choreId);
+    if (need.length) {
+      // If every chore this kid is due for is already taken, let them have this one rather than be stuck.
+      const dueFree = s.chores.some((x) => !x.pick && !s.stillToDo(kid, x.chore.id).length);
+      if (dueFree) return { ok: false, why: `do ${need.map((c) => c.name.toLowerCase()).join(", ")} first` };
+    }
     return { ok: true, extra: false };
   }
-  if (!s.allDoneOne) return { ok: false, why: "everyone does one first" };
+  if (!s.allPicked) return { ok: false, why: "everyone picks one first" };
   return { ok: true, extra: true };
 };
 

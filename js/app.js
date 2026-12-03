@@ -264,10 +264,10 @@ function weekendView() {
   const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
   return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main class="cols3">
     <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
-      <small>First pick rotates every weekend. You can’t pick what you did last weekend. Nobody takes a second chore until everyone has had one signed off.</small></div></section>
+      <small>First pick rotates every weekend. Once you’ve done a chore, you can’t pick it again until you’ve done all the others.</small></div></section>
     <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
     <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up">${chores}</div>
-      <p class="note">Leftover chores open up once everyone has done one. Going away? Your weekend chore is due before you leave.</p></section></div>
+      <p class="note">Leftover chores open up once everyone has picked one. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
 }
 
