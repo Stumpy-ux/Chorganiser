@@ -106,18 +106,28 @@ test("weekend key: weekdays look ahead, Sunday looks back", () => {
   assert.equal(R.weekendKey("2026-12-06"), "2026-12-05"); // Sun
 });
 
-test("weekend: can't pick last weekend's chore, must wait turn, leftovers open", () => {
+test("weekend: first pick by turn, then free-for-all; extras only once everyone has done one", () => {
   const wk = "2026-12-12", prev = "2026-12-05";
   const order = R.pickOrder(wk);
   const ev = [E({ type: "weekend_pick", kid: order[0], chore: "toilet", weekend: prev, date: prev })];
-  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);
-  assert.equal(R.canPick(ev, wk, order[1], "bathroom").why, "not your turn");
+  // before the first pick, only the first picker can pick
+  assert.equal(R.canPick(ev, wk, order[1], "bathroom").ok, false);
+  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);      // did it last weekend
   assert.equal(R.canPick(ev, wk, order[0], "bathroom").ok, true);
-  const all = [...ev,
-    E({ type: "weekend_pick", kid: order[0], chore: "bathroom", weekend: wk }),
-    E({ type: "weekend_pick", kid: order[1], chore: "floors", weekend: wk }),
-    E({ type: "weekend_pick", kid: order[2], chore: "vacuum", weekend: wk })];
-  const left = R.canPick(all, wk, order[1], "toilet");
+  const p0 = E({ type: "weekend_pick", kid: order[0], chore: "bathroom", weekend: wk });
+  ev.push(p0);
+  // free-for-all: the other two can pick in any order
+  assert.equal(R.canPick(ev, wk, order[2], "floors").ok, true);
+  assert.equal(R.canPick(ev, wk, order[1], "floors").ok, true);
+  const p2 = E({ type: "weekend_pick", kid: order[2], chore: "floors", weekend: wk });
+  const p1 = E({ type: "weekend_pick", kid: order[1], chore: "vacuum", weekend: wk });
+  ev.push(p2, p1);
+  // nobody takes the leftover until all three are signed off as done
+  assert.equal(R.canPick(ev, wk, order[0], "toilet").why, "everyone does one first");
+  ev.push(E({ type: "weekend_done", pickId: p0.id }), E({ type: "weekend_done", pickId: p1.id }));
+  assert.equal(R.canPick(ev, wk, order[0], "toilet").ok, false);
+  ev.push(E({ type: "weekend_done", pickId: p2.id }));
+  const left = R.canPick(ev, wk, order[0], "toilet");
   assert.equal(left.ok, true); assert.equal(left.extra, true);
 });
 

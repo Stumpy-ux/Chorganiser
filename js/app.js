@@ -234,8 +234,8 @@ function weekendView() {
   const ev = S.events, wk = R.weekendKey(today());
   const st = R.weekendState(ev, wk);
   const meKid = KIDS.includes(S.me) ? S.me : null;
-  const orderLine = st.order.map((k) => `${st.hasPicked(k) ? "✓ " : ""}${k}${st.away(k) ? " (away)" : ""}`).join("  →  ");
-  const heading = st.turn ? (st.turn === meKid ? "Your turn to pick" : `${st.turn}’s turn to pick`) : "Everyone has picked";
+  const orderLine = st.first ? `${st.first} picks first this weekend${st.hasPicked(st.first) ? " ✓" : ""}. Then it’s a free-for-all.` : "Everyone’s away this weekend.";
+  const heading = st.turn ? (st.turn === meKid ? "You pick first" : `${st.turn} picks first`) : "Free-for-all";
   const chores = st.chores.map(({ chore, pick, done, claimed }) => {
     let right = "", extra = "";
     if (pick) {
@@ -252,7 +252,7 @@ function weekendView() {
     } else if (meKid) {
       const c = R.canPick(ev, wk, meKid, chore.id);
       right = c.ok ? `<button class="btn primary" data-a="wk-pick" data-chore="${chore.id}">${c.extra ? "Claim" : "Pick"}</button>`
-        : `<div class="status todo">${c.why === "not your turn" ? "Waiting for your turn" : esc(c.why[0].toUpperCase() + c.why.slice(1))}</div>`;
+        : `<div class="status todo">${esc(c.why[0].toUpperCase() + c.why.slice(1))}</div>`;
     } else if (isParent()) {
       right = `<small>Pick for:</small><div class="chips">${KIDS.map((k) => `<button class="chip" data-a="wk-pick-for" data-chore="${chore.id}" data-kid="${k}">${k}</button>`).join("")}</div>`;
     }
@@ -264,10 +264,10 @@ function weekendView() {
   const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
   return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main class="cols3">
     <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
-      <small>Order rotates every weekend. You can’t pick what you did last weekend.</small></div></section>
+      <small>First pick rotates every weekend. You can’t pick what you did last weekend. Nobody takes a second chore until everyone has had one signed off.</small></div></section>
     <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
     <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up">${chores}</div>
-      <p class="note">Whatever’s left after everyone picks stays open — anyone can claim it. Going away? Your weekend chore is due before you leave.</p></section></div>
+      <p class="note">Leftover chores open up once everyone has done one. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
 }
 

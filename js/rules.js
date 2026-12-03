@@ -243,13 +243,16 @@ export const pickOrder = (wk) => {
 export const weekendPicks = (ev, wk) => ev.filter((e) => e.type === "weekend_pick" && e.weekend === wk);
 
 // What a kid may do on the weekend screen.
+// - One kid picks first (rotates every weekend). Once they've picked it's a free-for-all.
+// - Nobody takes a second chore until every kid at home has had one chore signed off as done.
 export const weekendState = (ev, wk) => {
   const picks = weekendPicks(ev, wk);
   const prev = weekendPicks(ev, addDays(wk, -7));
   const order = pickOrder(wk);
   const away = (k) => onLeave(ev, k, wk) && onLeave(ev, k, addDays(wk, 1));
   const hasPicked = (k) => picks.some((p) => p.kid === k && !p.extra);
-  const turn = order.find((k) => !hasPicked(k) && !away(k)) || null; // null = everyone has picked
+  const first = order.find((k) => !away(k)) || null;
+  const turn = first && !hasPicked(first) ? first : null; // null = first pick made, free-for-all
   const chores = WEEKEND_CHORES.map((c) => {
     const pick = picks.find((p) => p.chore === c.id);
     const done = pick && ev.find((e) => e.type === "weekend_done" && e.pickId === pick.id);
@@ -257,7 +260,10 @@ export const weekendState = (ev, wk) => {
     return { chore: c, pick, done, claimed };
   });
   const lastWeek = (k) => prev.filter((p) => p.kid === k).map((p) => p.chore);
-  return { order, turn, chores, lastWeek, hasPicked, away };
+  const homeKids = KIDS.filter((k) => !away(k));
+  const hasDoneOne = (k) => chores.some((c) => c.pick && c.pick.kid === k && c.done);
+  const allDoneOne = homeKids.every(hasDoneOne);
+  return { order, first, turn, chores, lastWeek, hasPicked, away, allDoneOne, hasDoneOne };
 };
 
 // Can this kid pick this chore right now?
@@ -265,12 +271,13 @@ export const canPick = (ev, wk, kid, choreId) => {
   const s = weekendState(ev, wk);
   const c = s.chores.find((x) => x.chore.id === choreId);
   if (!c || c.pick) return { ok: false, why: "taken" };
-  if (s.turn) {
-    if (s.turn !== kid) return { ok: false, why: "not your turn" };
+  if (s.turn && s.turn !== kid) return { ok: false, why: `${s.turn} picks first` };
+  if (!s.hasPicked(kid)) {
     if (s.lastWeek(kid).includes(choreId)) return { ok: false, why: "you did this last weekend" };
     return { ok: true, extra: false };
   }
-  return { ok: true, extra: true }; // everyone has picked — leftovers are open
+  if (!s.allDoneOne) return { ok: false, why: "everyone does one first" };
+  return { ok: true, extra: true };
 };
 
 // Recycling goes out every second Monday.
