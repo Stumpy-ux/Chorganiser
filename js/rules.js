@@ -27,7 +27,7 @@ export const lastReset = (ev) => ev.filter((e) => e.type === "reset").sort((a, b
 
 // ---------- leave ----------
 // Leave runs from a date + time to a date + time (e.g. 6 pm Sunday to 10 am Wednesday).
-// Only FULL days away count: the day someone leaves and the day they get back, they're still on the dishes.
+// Full days away count. The day someone leaves / gets back is Mum or Dad's call (offStart / offEnd).
 // (Older leave saved with a time block is still understood.)
 const OLD_BLOCKS = { all: ["00:00", "23:59"], morning: ["06:00", "12:00"], afternoon: ["12:00", "17:00"], evening: ["17:00", "23:59"] };
 export const leaveSpan = (e) => {
@@ -38,8 +38,11 @@ export const onLeaveAt = (ev, kid, day, hhmm) => {
   const t = `${day}T${hhmm}`;
   return ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start <= t && t < end)(leaveSpan(e)));
 };
+// Mum or Dad can also mark the day they leave (offStart) and/or the day they get back (offEnd) as off dishes.
 export const onLeave = (ev, kid, day) =>
-  ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start <= `${day}T00:00` && end >= `${day}T23:59`)(leaveSpan(e)));
+  ev.some((e) => e.type === "leave" && e.kid === kid && (
+    (({ start, end }) => start <= `${day}T00:00` && end >= `${day}T23:59`)(leaveSpan(e))
+    || (e.offStart && day === e.from) || (e.offEnd && day === e.to)));
 // Any part of the day away (for the calendar).
 export const awayAnyTime = (ev, kid, day) =>
   ev.some((e) => e.type === "leave" && e.kid === kid && (({ start, end }) => start < `${day}T23:59` && end > `${day}T00:00`)(leaveSpan(e)));
@@ -148,7 +151,16 @@ export const dishState = (ev, day) => {
       }
     } else if (e.type === "reassign") {
       if (e.job === WASH) cur.fixed[WASH] = e.to;
-      else { const p = pending()[0]; if (p) p.putter = e.to; else cur.fixed[AWAY] = e.to; }
+      else {
+        const p = e.from ? pending().find((l) => l.putter === e.from) : pending()[0];
+        if (p) p.putter = e.to;
+        else { cur.fixed[AWAY] = e.to; cur.cookedAway = null; }
+      }
+    } else if (e.type === "push" && e.afterCook) {
+      // The cook's turn already counts, so a pushed cook's job goes to whoever's next (today and tomorrow).
+      for (const j of [WASH, AWAY]) if (e.job === j && cur.fixed[j] === e.kid) delete cur.fixed[j];
+      if (e.job === AWAY) cur.cookedAway = null;
+      if (cur.lock && cur.lock[e.job] === e.kid) delete cur.lock[e.job];
     }
   }
   const now = resolve(Infinity, day);
@@ -179,6 +191,14 @@ export const jobStatus = (ev, day) => {
     else out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: "This load" });
   }
   return out;
+};
+
+// Who Mum or Dad can pull forward to cover a cook's job: next on that job's ladder who's home,
+// not the cook, and preferably not already holding a dishes job today.
+export const pullForward = (ev, day, jobId, cook) => {
+  const held = new Set(jobStatus(ev, day).map((s) => s.kid).filter(Boolean));
+  const home = ladder(ev, jobId).filter((k) => k !== cook && !onLeave(ev, k, day));
+  return home.find((k) => !held.has(k)) || home[0] || null;
 };
 
 // Who's up now: the current washer, and the first put-away still to do.

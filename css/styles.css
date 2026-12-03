@@ -134,6 +134,16 @@ nav button.on::before { background: var(--cream); }
 .two-up { display: grid; gap: 12px; }
 
 /* ---------- Desktop: fixed columns, nav along the top. Phones are unchanged. ---------- */
+/* Tick boxes (leave approval) */
+.tick { display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 600; }
+.tick input { width: 20px; height: 20px; accent-color: var(--green); }
+
+/* Rules */
+.rules { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.45; }
+.rule-p { margin: 0; font-size: 16px; line-height: 1.45; }
+.rule-sub { font-family: var(--head); font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }
+.rule-sub:not(:first-child) { margin-top: 6px; }
+
 @media (min-width: 900px) {
   body { padding-bottom: 0; padding-top: 72px; }
   nav { top: 0; bottom: auto; height: 72px; padding: 0 calc(max(32px, calc((100vw - 1240px) / 2)) + 60px) 0 max(32px, calc((100vw - 1240px) / 2)); justify-content: flex-start; gap: 8px; z-index: 6; }
@@ -163,6 +173,13 @@ nav button.on::before { background: var(--cream); }
   .full .card .panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .full .card .panel .btn { flex: none; padding: 12px 24px; }
   .two-up { grid-template-columns: 1fr 1fr; }
+  /* Weekend chores: every card the same size, whatever state it's in, so nothing jumps when a chore is picked. */
+  .two-up.wk { grid-auto-rows: 1fr; }
+  main.rules-page { display: block; columns: 3 340px; column-gap: 28px; }
+  main.rules-page .card { break-inside: avoid; margin-bottom: 28px; }
+  .rules { font-size: 16px; }
+  .two-up.wk.parent { grid-auto-rows: minmax(232px, 1fr); }
+  .two-up.wk.kid { grid-auto-rows: minmax(184px, 1fr); }
   .col > .btn { justify-self: start; padding: 12px 28px; flex: none; }
   .cal .d { min-height: 64px; font-size: 16px; }
   .sheet-bg { align-items: center; }

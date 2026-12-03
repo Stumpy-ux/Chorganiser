@@ -1,6 +1,7 @@
 // The Chorganiser — screens.
 import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
+import { RULES } from "./rules-text.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -22,14 +23,15 @@ const spanTxt = (e) => {
   const { start, end } = R.leaveSpan(e);
   const d = (k) => nice(k, { weekday: "short", day: "numeric", month: "short" });
   const t = (iso) => (iso.slice(11) === "00:00" || iso.slice(11) === "23:59" ? "" : ` ${hm(iso.slice(11))}`);
-  return `${d(start.slice(0, 10))}${t(start)} – ${d(end.slice(0, 10))}${t(end)}`;
+  const off = [e.offStart && "leaving day", e.offEnd && "day back"].filter(Boolean);
+  return `${d(start.slice(0, 10))}${t(start)} – ${d(end.slice(0, 10))}${t(end)}${off.length ? ` · off dishes on the ${off.join(" and ")}` : ""}`;
 };
 
 // ---------- shell ----------
 function render() {
   if (!S.store) { $app.innerHTML = `<div class="top"><div class="wordmark">The Chorganiser</div><h1 class="h title">Loading…</h1></div>`; return; }
   if (!S.me) { $app.innerHTML = signinView(); return; }
-  const views = { today: todayView, weekend: weekendView, leave: leaveView, log: logView };
+  const views = { today: todayView, weekend: weekendView, leave: leaveView, log: logView, rules: rulesView };
   $app.innerHTML = (views[S.screen] || todayView)() + navView() + sheetView();
 }
 
@@ -41,7 +43,7 @@ const header = (title, sub) => `
   </header>
   ${S.store.mode === "demo" ? `<div class="demo">Demo mode — saved on this phone only. Connect Firebase to share between phones.</div>` : ""}`;
 
-const navView = () => `<nav>${["today", "weekend", "leave", "log"].map((s) =>
+const navView = () => `<nav>${["today", "weekend", "leave", "log", "rules"].map((s) =>
   `<button class="${S.screen === s ? "on" : ""}" data-a="go" data-v="${s}">${s}</button>`).join("")}</nav>`;
 
 const av = (name) => `<span class="av">${esc(name[0])}</span>`;
@@ -73,7 +75,7 @@ function statusLine(s) {
   switch (s.state) {
     case "done": return `<div class="status done">✓ Signed off by ${esc(by)} · ${t}</div>`;
     case "parentdid": return `<div class="status done">✓ ${esc(s.parentDid.by)} did it · ${time(s.parentDid.ts)}</div>`;
-    case "cooked": return `<div class="status info">${esc(s.kid)} cooked dinner — Mum or Dad covers this</div>`;
+    case "cooked": return `<div class="status info">${esc(s.kid)} cooked dinner — Mum or Dad decide who covers this</div>`;
     case "cooked_covered": return `<div class="status done">✓ ${esc(s.parentDid.by)} covered — ${esc(s.kid)} cooked</div>`;
     case "pushed": return `<div class="status todo">Pushed to tomorrow</div>`;
     case "claimed": return `<div class="status info">${esc(s.kid)} says it’s done — waiting for Mum or Dad</div>`;
@@ -92,15 +94,19 @@ function roleView(s) {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button>
         <button class="btn outline" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button></div>
         <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
-        <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button>
+        <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button>
         ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
     } else if (s.state === "claimed") {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Approve</button>
         <button class="btn outline" data-a="undo" data-id="${s.claimed.id}">Decline</button></div>
         <div class="links"><button class="link" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button>
-        <button class="link" data-a="reassign" data-job="${s.job.id}">Reassign</button></div>`;
+        <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
-      actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button></div>`;
+      const next = R.pullForward(S.events, today(), s.job.id, s.kid);
+      actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button>
+        ${next ? `<button class="btn outline" data-a="pull" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-to="${esc(next)}">Pull ${esc(next)} forward</button>` : ""}</div>
+        <div class="links">${s.label === "This load" ? `<button class="link" data-a="push-cook" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
+        <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     }
   } else if (s.kid === S.me && (s.state === "todo" || s.state === "pushed")) {
     actions = `<div class="btns"><button class="btn primary" data-a="done-claim" data-job="${s.job.id}">✓ I’ve done it</button></div>`;
@@ -270,7 +276,7 @@ function weekendView() {
     <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>${restLine}
       <small>First pick rotates every weekend. Once you’ve done a chore, you can’t pick it again until you’ve done all the others.</small></div></section>
     <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
-    <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up">${chores}</div>
+    <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up wk ${isParent() ? "parent" : "kid"}">${chores}</div>
       <p class="note">Leftover chores open up once everyone has picked one. Mum and Dad can take a chore too — when the chores run out, whoever’s left gets the weekend off. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
 }
@@ -294,7 +300,8 @@ function leaveView() {
     : `${nice(e.from, { day: "numeric", month: "short" })} – ${nice(e.to, { day: "numeric", month: "short" })}`;
   const reqs = R.leaveRequests(ev).filter((r) => isParent() || r.kid === S.me);
   const reqList = reqs.map((r) => `<div class="panel"><div class="row"><div class="grow"><b>${esc(r.kid)}</b><small>${esc(r.note || "Away")} · ${spanTxt(r)}</small></div></div>
-    ${isParent() ? `<div class="btns"><button class="btn primary" data-a="leave-approve" data-id="${r.id}">✓ Approve</button>
+    ${isParent() ? `<label class="tick"><input type="checkbox" name="offStart-${r.id}"> Off dishes the day they leave</label>
+      <label class="tick"><input type="checkbox" name="offEnd-${r.id}"> Off dishes the day they get back</label><div class="btns"><button class="btn primary" data-a="leave-approve" data-id="${r.id}">✓ Approve</button>
       <button class="btn outline" data-a="leave-decline" data-id="${r.id}">Decline</button></div>`
     : `<div class="status todo">Waiting for Mum or Dad to approve</div><div class="links"><button class="link" data-a="undo" data-id="${r.id}">Cancel request</button></div>`}</div>`).join("");
   return header("Leave", "Who’s away") + `<main class="cols3">
@@ -317,8 +324,8 @@ function describe(e) {
     case "parentdid": return [e.by, `${jobName(e.job)} — ${e.kid}’s turn, they stay next`];
     case "cooked": return [e.kid, "Cooked dinner"];
     case "helped": return [e.kid, "Helped out"];
-    case "push": return [e.by, `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
-    case "reassign": return [e.by, `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
+    case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
+    case "reassign": return [e.by, e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
     case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
@@ -330,6 +337,15 @@ function describe(e) {
     default: return [e.by, e.type];
   }
 }
+// ---------- rules ----------
+const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+const ruleList = (li) => `<ul class="rules">${li.map((x) => `<li>${md(x)}</li>`).join("")}</ul>`;
+function rulesView() {
+  return header("Rules", "The house rules, in writing") + `<main class="rules-page">${RULES.map((r) =>
+    `<section class="card"><h2 class="h">${esc(r.h)}</h2><div class="panel">${r.p ? `<p class="rule-p">${md(r.p)}</p>` : ""}${r.li ? ruleList(r.li) : ""}
+      ${(r.parts || []).map((x) => `<b class="rule-sub">${esc(x.sub)}</b>${ruleList(x.li)}`).join("")}</div></section>`).join("")}</main>`;
+}
+
 function logView() {
   const day = today();
   const groups = R.logGroups(S.events, day);
@@ -356,7 +372,9 @@ function sheetView() {
         <label style="flex:1">Time<input type="time" name="fromTime" value="18:00" required></label></div>
       <div class="btns"><label style="flex:1">Back — date<input type="date" name="to" value="${R.addDays(today(), 1)}" required></label>
         <label style="flex:1">Time<input type="time" name="toTime" value="10:00" required></label></div>
-      <small>Only full days away come off the dishes. The day you leave and the day you get back, you’re still on.</small>
+      ${isParent() ? `<label class="tick"><input type="checkbox" name="offStart"> Off dishes the day they leave</label>
+      <label class="tick"><input type="checkbox" name="offEnd"> Off dishes the day they get back</label>`
+        : `<small>Full days away come off the dishes. The day you leave and the day you get back are Mum or Dad’s call.</small>`}
       <label>Note (optional)<input name="note" placeholder="e.g. Out for dinner"></label>
       <button class="btn primary" style="background:var(--cream);color:var(--green)">${isParent() ? "Save" : "Send request"}</button></form>`;
   } else if (sh.kind === "account") {
@@ -392,8 +410,10 @@ const actions = {
   signoff: (d) => add({ type: "signoff", kid: d.kid, job: d.job }),
   parentdid: (d) => add({ type: "parentdid", kid: d.kid, job: d.job }),
   push: (d) => add({ type: "push", kid: d.kid, job: d.job }),
-  reassign: (d) => { S.sheet = { kind: "reassign", job: d.job }; },
-  "reassign-to": (d) => { S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid }); },
+  reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
+  "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
+  pull: (d) => add({ type: "reassign", job: d.job, from: d.kid, to: d.to, pulled: true }),
+  "push-cook": (d) => add({ type: "push", job: d.job, kid: d.kid, afterCook: true }),
   undo: (d) => d.id && add({ type: "undo", target: d.id }),
   cooked: (d) => add({ type: "cooked", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
   helped: (d) => add({ type: "helped", kid: d.kid }),
@@ -411,6 +431,9 @@ const actions = {
   "wk-claim": (d) => add({ type: "weekend_claim", kid: S.me, pickId: d.pick, chore: d.chore, weekend: R.weekendKey(today()) }),
   "leave-approve": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
     const lv = { type: "leave", kid: r.kid, from: r.from, to: r.to, note: r.note || "", requestId: r.id };
+    const box = (n) => document.querySelector(`input[name="${n}-${r.id}"]`);
+    if (box("offStart") && box("offStart").checked) lv.offStart = true;
+    if (box("offEnd") && box("offEnd").checked) lv.offEnd = true;
     for (const f of ["fromTime", "toTime", "block"]) if (r[f]) lv[f] = r[f];
     return add(lv); },
   "leave-decline": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
@@ -455,6 +478,8 @@ document.addEventListener("submit", async (ev) => {
   if (f.dataset.f === "leave") {
     if (`${data.to}T${data.toTime}` <= `${data.from}T${data.fromTime}`) { alert("‘Back’ has to be after ‘Leaving’."); return; }
     const lv = { kid: isParent() ? data.kid : S.me, from: data.from, fromTime: data.fromTime, to: data.to, toTime: data.toTime, note: data.note || "" };
+    if (data.offStart) lv.offStart = true;
+    if (data.offEnd) lv.offEnd = true;
     await add({ type: isParent() ? "leave" : "leave_request", ...lv });
     S.sheet = null;
   }

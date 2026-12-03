@@ -129,6 +129,41 @@ test("weekend: parents can take chores without using up a kid's pick", () => {
   assert.equal(R.canPick(ev, wk, order[0], "floors").ok, true);
 });
 
+test("cook: pull the next one forward — they do it and it counts for both", () => {
+  const day = "2026-12-03";
+  const cook = R.assignment([], day).wash;
+  const ev = [E({ type: "cooked", kid: cook, date: day, jobs: ["wash"], by: "Mum" })];
+  const next = R.pullForward(ev, day, "wash", cook);
+  assert.notEqual(next, cook);
+  ev.push(E({ type: "reassign", job: "wash", from: cook, to: next, pulled: true, date: day, by: "Mum" }));
+  const card = R.jobStatus(ev, day)[0];
+  assert.equal(card.kid, next); assert.equal(card.state, "todo");
+  ev.push(E({ type: "signoff", kid: next, job: "wash", date: day, by: "Mum" }));
+  const lad = R.ladder(ev, "wash");
+  assert.ok(lad.indexOf(cook) > 0 && lad.indexOf(next) > 0);           // both dropped
+  const third = ["Holly", "Emma", "Ben"].find((k) => k !== cook && k !== next);
+  assert.equal(lad[0], third);
+});
+
+test("cook: push to tomorrow goes to whoever's next, not back to the cook", () => {
+  const day = "2026-12-03", tom = "2026-12-04";
+  const cook = R.assignment([], day).wash;
+  const ev = [E({ type: "cooked", kid: cook, date: day, jobs: ["wash"], by: "Mum" })];
+  ev.push(E({ type: "push", job: "wash", kid: cook, afterCook: true, date: day, by: "Mum" }));
+  assert.notEqual(R.jobStatus(ev, day)[0].kid, cook);
+  assert.equal(R.jobStatus(ev, day)[0].state, "pushed");
+  assert.notEqual(R.assignment(ev, tom).wash, cook);
+});
+
+test("leave: Mum or Dad can mark the leaving day and the day back as off dishes", () => {
+  const lv = { type: "leave", kid: "Ben", from: "2026-12-10", fromTime: "09:00", to: "2026-12-12", toTime: "20:00" };
+  assert.equal(R.onLeave([E(lv)], "Ben", "2026-12-10"), false);
+  assert.equal(R.onLeave([E(lv)], "Ben", "2026-12-11"), true);
+  assert.equal(R.onLeave([E({ ...lv, offStart: true })], "Ben", "2026-12-10"), true);
+  assert.equal(R.onLeave([E({ ...lv, offStart: true })], "Ben", "2026-12-12"), false);
+  assert.equal(R.onLeave([E({ ...lv, offEnd: true })], "Ben", "2026-12-12"), true);
+});
+
 test("weekend: if every chore you're due is taken, you can take what's left", () => {
   const wk = "2026-12-19", order = R.pickOrder(wk), k = order[1];
   const did = (chore, weekend) => { const p = E({ type: "weekend_pick", kid: k, chore, weekend }); return [p, E({ type: "weekend_done", pickId: p.id })]; };
