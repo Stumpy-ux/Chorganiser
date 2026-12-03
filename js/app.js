@@ -1,5 +1,5 @@
 // The Chorganiser — screens.
-import { KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
+import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
 import { petState, petLine, petSprite, allPets } from "./pet.js";
@@ -225,6 +225,7 @@ function ladderView(ev, day) {
 // ---------- pet ----------
 // Kids see their own pet; Mum and Dad see all three.
 function petView(ev, day) {
+  if (!PET_ON) return "";
   if (!isParent()) {
     const p = petState(ev, S.me, day);
     return `<section class="card pet-card"><h2 class="h">${esc(p.name || "Your pet")}</h2>
