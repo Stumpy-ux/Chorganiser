@@ -14,8 +14,8 @@ test("seed ladders are offset so nobody starts on both", () => {
 
 test("sign-off drops a kid to the bottom of that ladder only", () => {
   const ev = [E({ type: "signoff", kid: "Holly", job: "wash", date: "2026-12-03" })];
-  assert.equal(R.ladder(ev, "wash", "2026-12-03").at(-1), "Holly");
-  assert.deepEqual(R.ladder(ev, "away", "2026-12-03"), R.ladder([], "away", "2026-12-03"));
+  assert.equal(R.ladder(ev, "wash").at(-1), "Holly");
+  assert.deepEqual(R.ladder(ev, "away"), R.ladder([], "away"));
 });
 
 test("missed job: kid stays top and holds it again tomorrow", () => {
@@ -36,7 +36,7 @@ test("cooking counts as the cook's turn for the job they held", () => {
   const day = "2026-12-03";
   const kid = R.assignment([], day).wash;
   const ev = [E({ type: "cooked", kid, date: day, jobs: R.jobsHeld([], kid, day), by: "Mum" })];
-  assert.equal(R.ladder(ev, "wash", day).at(-1), kid);
+  assert.equal(R.ladder(ev, "wash").at(-1), kid);
   assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
 });
 
@@ -48,11 +48,13 @@ test("leave skips a kid; they stay top for when they're back", () => {
   assert.equal(R.assignment(ev, "2026-12-04").wash, kid);
 });
 
-test("reassign overrides the ladder for that day only", () => {
+test("reassign overrides the ladder for the current load only", () => {
   const day = "2026-12-03";
   const ev = [E({ type: "reassign", job: "wash", date: day, to: "Ben" })];
   assert.equal(R.assignment(ev, day).wash, "Ben");
-  assert.equal(R.assignment(ev, "2026-12-04").wash, R.assignment([], "2026-12-04").wash);
+  const a = R.assignment(ev, day);
+  ev.push(E({ type: "signoff", kid: a.wash, job: "wash", date: day }), E({ type: "signoff", kid: a.away, job: "away", date: day }));
+  assert.notEqual(R.assignment(ev, day).wash, "Ben"); // next load back on the ladder
 });
 
 test("one job a night: top of both -> next person takes the second job", () => {
@@ -178,6 +180,43 @@ test("extra loads by parents don't move the ladder", () => {
   const ev = [E({ type: "extra_dishes", kid: "Mum", date: day })];
   assert.deepEqual(R.assignment(ev, "2026-12-04"), before);
   assert.equal(R.extraLoads(ev, day).length, 1);
+});
+
+test("loads: a load signed off mid-day means the next load goes to the next person", () => {
+  const day = "2026-12-03";
+  const first = R.assignment([], day);
+  const ev = [E({ type: "signoff", kid: first.wash, job: "wash", date: day }), E({ type: "signoff", kid: first.away, job: "away", date: day })];
+  const second = R.assignment(ev, day);
+  assert.notEqual(second.wash, first.wash);
+  assert.notEqual(second.away, first.away);
+  assert.equal(R.loadsToday(ev, day).length, 2);
+});
+
+test("loads: half a load done keeps the same pair until the other half is done", () => {
+  const day = "2026-12-03";
+  const first = R.assignment([], day);
+  const ev = [E({ type: "signoff", kid: first.wash, job: "wash", date: day })];
+  assert.deepEqual(R.assignment(ev, day), first);
+  assert.equal(R.jobStatus(ev, day)[0].state, "done");
+  assert.equal(R.jobStatus(ev, day)[1].state, "todo");
+});
+
+test("loads: parent 'I did it' finishes the half but the kid stays top for the next load", () => {
+  const day = "2026-12-03";
+  const first = R.assignment([], day);
+  const ev = [E({ type: "parentdid", kid: first.wash, job: "wash", date: day, by: "Dad" }),
+              E({ type: "signoff", kid: first.away, job: "away", date: day })];
+  assert.equal(R.assignment(ev, day).wash, first.wash);
+});
+
+test("loads: cook's half is covered by a parent and counts as the cook's turn", () => {
+  const day = "2026-12-03";
+  const first = R.assignment([], day);
+  const cook = first.wash;
+  const ev = [E({ type: "cooked", kid: cook, date: day, jobs: R.jobsHeld([], cook, day), by: "Mum" })];
+  assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
+  ev.push(E({ type: "parentdid", kid: cook, job: "wash", date: day, by: "Mum" }), E({ type: "signoff", kid: first.away, job: "away", date: day }));
+  assert.notEqual(R.assignment(ev, day).wash, cook); // cook dropped down for the next load
 });
 
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.

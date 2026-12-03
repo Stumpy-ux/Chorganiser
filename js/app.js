@@ -102,6 +102,17 @@ function roleView(s) {
     <div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
 }
 
+// Dishes work in loads: one washer + one put-away per load, as many loads as needed.
+function dishesView(ev, day) {
+  const st = R.jobStatus(ev, day);
+  const finished = R.loadsToday(ev, day);
+  const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
+    const who = e.type === "signoff" ? e.kid : `${e.by} (for ${e.kid})`;
+    return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small></div>`; }).join("")}</div>` : "";
+  return `<p class="note">${finished.length ? "Next load" : "First load"}: one washes, one puts away. When both are signed off, the next load goes to whoever’s next on the ladder.</p>
+    ${st.map(roleView).join("")}${doneList}`;
+}
+
 function extraView(ev, day) {
   const loads = R.extraLoads(ev, day);
   if (!isParent() && !loads.length) return "";
@@ -124,7 +135,7 @@ function dinnerView(ev, day) {
   return `<section class="card"><h2 class="h">Dinner &amp; help</h2>
     ${thanks}
     ${isParent() ? `<div class="panel"><b>Who cooked?</b>${chips("cooked", d.cooked)}<b>Who helped?</b>${chips("helped", d.helped)}</div>
-      <p class="note">If a kid cooks, Mum or Dad takes their wash or put-away tonight. Signing off the cooking counts as their turn.</p>` : ""}
+      <p class="note">If a kid cooks, Mum or Dad covers their half of the load. Signing off the cooking counts as their turn.</p>` : ""}
   </section>`;
 }
 
@@ -174,7 +185,7 @@ function flagView(ev) {
 function nextUp(ev, day) {
   const taken = new Set();
   return JOBS.map((j) => {
-    const order = R.ladder(ev, j.id, day);
+    const order = R.ladder(ev, j.id);
     const i = order.findIndex((k) => !taken.has(k));
     const eff = i > 0 ? [order[i], ...order.filter((_, x) => x !== i)] : order;
     taken.add(eff[0]);
@@ -187,7 +198,7 @@ function ladderView(ev, day) {
     <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, order]) => `<div><div class="h">${esc(j.name)}</div>${
       order.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}</div>`).join("")}</div>`).join("")}
     </div></div>
-    <p class="note">Top is next up. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up — one job a night. Miss a job and you stay at the top.</p>
+    <p class="note">Top is next up. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up — one job per load. Miss a load and you stay at the top.</p>
   </section>`;
 }
 
@@ -200,7 +211,7 @@ function todayView() {
     <button class="btn primary" data-a="go" data-v="leave">Review on the Leave screen</button></div></section>` : "";
   // Desktop: Dishes | Claim jobs | Dinner & help stacked on the Ladder. Phones keep the order set by "order".
   return header("Today", nice(day)) + `<main class="cols3 today">${nudge ? `<div class="full">${nudge}</div>` : ""}
-    <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}${extraView(ev, day)}</section></div>
+    <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section></div>
     <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
       ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section></div>
     <div class="col stack">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
