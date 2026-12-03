@@ -105,8 +105,8 @@ function roleView(s) {
       const pf = R.pullForward(S.events, today(), s.job.id, s.kid);
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button>
         ${pf.to ? `<button class="btn outline" data-a="pull" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-to="${esc(pf.to)}"
-          ${pf.bounce ? `data-bjob="${pf.bounce.job}" data-bfrom="${esc(pf.bounce.from)}" data-bto="${esc(pf.bounce.to)}"` : ""}>Pull ${esc(pf.to)} forward</button>` : ""}</div>
-        ${pf.bounce ? `<small>${esc(pf.to)} moves to ${esc(jobName(s.job.id).toLowerCase())}; ${esc(pf.bounce.to)} takes ${esc(jobName(pf.bounce.job).toLowerCase())}.</small>` : ""}
+          ${pf.bounce ? `data-bjob="${pf.bounce.job}" data-bfrom="${esc(pf.bounce.from)}" ${pf.bounce.to ? `data-bto="${esc(pf.bounce.to)}"` : ""}` : ""}>Pull ${esc(pf.to)} forward</button>` : ""}</div>
+        ${pf.bounce ? `<small>${esc(pf.to)} moves to ${esc(jobName(s.job.id).toLowerCase())}; ${pf.bounce.to ? `${esc(pf.bounce.to)} takes ${esc(jobName(pf.bounce.job).toLowerCase())}` : `${esc(jobName(pf.bounce.job).toLowerCase())} waits for whoever’s free first`}.</small>` : ""}
         <div class="links">${s.label === "This load" ? `<button class="link" data-a="push-cook" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     }
@@ -327,7 +327,7 @@ function describe(e) {
     case "cooked": return [e.kid, "Cooked dinner"];
     case "helped": return [e.kid, "Helped out"];
     case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
-    case "reassign": return [e.by, e.bounced ? `${e.to} took ${jobName(e.job).toLowerCase()} so ${e.from} could cover` : e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
+    case "reassign": return [e.by, e.bounced ? (e.to ? `${e.to} took ${jobName(e.job).toLowerCase()} so ${e.from} could cover` : `${e.from} moved to cover — ${jobName(e.job).toLowerCase()} waits for whoever’s free first`) : e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
     case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
@@ -415,7 +415,8 @@ const actions = {
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
   pull: async (d) => {
-    if (d.bjob) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: d.bto, pulled: true, bounced: true });
+    if (d.bjob && d.bto) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: d.bto, pulled: true, bounced: true });
+    else if (d.bjob) await add({ type: "reassign", job: d.bjob, from: d.bfrom, to: null, release: true, exclude: [d.kid, d.to], pulled: true, bounced: true });
     return add({ type: "reassign", job: d.job, from: d.kid, to: d.to, pulled: true });
   },
   "push-cook": (d) => add({ type: "push", job: d.job, kid: d.kid, afterCook: true }),

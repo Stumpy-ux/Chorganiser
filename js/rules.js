@@ -121,7 +121,7 @@ export const dishState = (ev, day) => {
     // Put-away for this load: next free person on the ladder. If everyone else is busy putting away
     // an earlier load, it waits for whoever frees up first (null). One kid home alone does both.
     const awayHome = home(AWAY);
-    const free = awayHome.find((k) => !busy.has(k) && k !== washer);
+    const free = awayHome.find((k) => !busy.has(k) && k !== washer && !(cur.excl || []).includes(k));
     const alone = awayHome.length <= 1;
     const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || lock[AWAY] || free || (alone ? awayHome[0] || null : null);
     return { washer, putter };
@@ -151,7 +151,11 @@ export const dishState = (ev, day) => {
       }
     } else if (e.type === "reassign") {
       if (e.job === WASH) cur.fixed[WASH] = e.to;
-      else {
+      else if (e.release) {
+        // Put-away let go (its holder was pulled forward to wash): it waits for the next free person.
+        delete cur.fixed[AWAY]; if (cur.lock) delete cur.lock[AWAY];
+        cur.excl = [...(cur.excl || []), ...(e.exclude || [])];
+      } else {
         const p = e.from ? pending().find((l) => l.putter === e.from) : pending()[0];
         if (p) p.putter = e.to;
         else { cur.fixed[AWAY] = e.to; cur.cookedAway = null; }
@@ -207,8 +211,9 @@ export const pullForward = (ev, day, jobId, cook) => {
   if (!to) return { to: null, bounce: null };
   let bounce = null;
   if (thisLoad(other) === to) {
+    // Their other job goes to the next free person on that ladder; if nobody's free, it waits for whoever frees up first.
     const sub = home(other).find((k) => k !== to && !earlier.has(k)) || null;
-    if (sub) bounce = { job: other, from: to, to: sub };
+    bounce = { job: other, from: to, to: sub };
   }
   return { to, bounce };
 };

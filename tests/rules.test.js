@@ -168,6 +168,27 @@ test("helping with dinner counts like cooking", () => {
   assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
 });
 
+test("cook: if the top kid is still putting away an earlier load they're skipped; a bounced put-away waits for whoever frees up", () => {
+  const day = "2026-12-03";
+  const a = R.assignment([], day);
+  const ev = [E({ type: "signoff", kid: a.wash, job: "wash", date: day })];   // load 1 washed; a.away still putting it away
+  const st = R.jobStatus(ev, day);
+  const cook = st[0].kid, busyKid = a.away, putter2 = st.find((s) => s.job.id === "away" && s.label === "This load").kid;
+  ev.push(E({ type: "cooked", kid: cook, date: day, jobs: ["wash"] }));
+  const pf = R.pullForward(ev, day, "wash", cook);
+  assert.notEqual(pf.to, busyKid);                  // busy kid skipped
+  assert.equal(pf.to, putter2);
+  assert.equal(pf.bounce.to, null);                 // nobody free for putting away
+  ev.push(E({ type: "reassign", job: "away", from: putter2, to: null, release: true, exclude: [cook, putter2], date: day }));
+  ev.push(E({ type: "reassign", job: "wash", from: cook, to: putter2, pulled: true, date: day }));
+  let now = R.jobStatus(ev, day);
+  assert.equal(now[0].kid, putter2);
+  assert.ok(now.some((s) => s.waitingFree));        // put-away waits
+  ev.push(E({ type: "signoff", kid: busyKid, job: "away", date: day }));        // busy kid finishes load 1
+  now = R.jobStatus(ev, day);
+  assert.equal(now.find((s) => s.job.id === "away").kid, busyKid);             // and takes this load's put-away
+});
+
 test("cook: push to tomorrow goes to whoever's next, not back to the cook", () => {
   const day = "2026-12-03", tom = "2026-12-04";
   const cook = R.assignment([], day).wash;

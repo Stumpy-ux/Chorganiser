@@ -1,5 +1,5 @@
 // Keeps the app shell on the phone so it opens fast. Data always comes live from Firebase.
-const CACHE = "chorganiser-v37";
+const CACHE = "chorganiser-v38";
 const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/rules.js", "js/rules-text.js", "js/store.js", "js/config.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
