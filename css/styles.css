@@ -148,10 +148,10 @@ nav button.on::before { background: var(--cream); }
   .sub { grid-column: 2; grid-row: 2; text-align: right; }
   .demo { padding-left: max(32px, calc((100vw - 1240px) / 2)); }
 
-  main { max-width: 1240px; padding: 28px 32px 48px; gap: 20px; align-items: start; }
+  main { max-width: 1304px; padding: 28px 32px 48px; gap: 28px; align-items: start; }
   main.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   main:not(.cols3) { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
-  .col { display: grid; gap: 20px; align-content: start; }
+  .col { display: grid; gap: 28px; align-content: start; }
   .col.span2 { grid-column: span 2; }
   /* Today: Dishes and Claim jobs full height; Dinner & help and Ladder share the third column equally. */
   main.today { align-items: stretch; }
