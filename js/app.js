@@ -192,6 +192,29 @@ function claimRow(ev, c, day) {
   return `<div class="panel"><div class="row"><div class="grow"><b>${esc(c.name)}</b>${who}</div>${right}</div>${decide}${parentLog}</div>`;
 }
 
+// "Something else": anyone types in a job they did. Kids send it for sign-off; Mum or Dad award 1–5 points.
+function freeView(ev, day) {
+  const doneIds = new Set(ev.filter((e) => e.type === "free_done" && e.claimId).map((e) => e.claimId));
+  const pending = ev.filter((e) => e.type === "free_claim" && !doneIds.has(e.id) && (isParent() || e.kid === S.me));
+  const done = ev.filter((e) => e.type === "free_done" && e.date === day).sort((a, b) => a.ts - b.ts);
+  const ptsChips = (attrs) => [1, 2, 3, 4, 5].map((n) => `<button class="chip" data-a="free-ok" ${attrs} data-pts="${n}">${n}</button>`).join("");
+  const pendList = pending.map((p) => isParent()
+    ? `<div class="free-item"><b>${esc(p.kid)}:</b> ${esc(p.text)} <small>${p.date === day ? "today" : esc(p.date)}</small>
+        <small>Sign off for how many points?</small><div class="chips">${ptsChips(`data-claim="${p.id}" data-kid="${esc(p.kid)}" data-text="${esc(p.text)}"`)}</div>
+        <button class="link" data-a="undo" data-id="${p.id}">Decline</button></div>`
+    : `<div class="status todo">${esc(p.text)} — waiting for Mum or Dad</div>`).join("");
+  const doneList = done.map((d) => `<div class="status done">✓ ${esc(d.kid)} — ${esc(d.text)} · +${d.pts}${isParent() ? ` <button class="link" style="color:var(--cream)" data-a="undo" data-id="${d.id}">Undo</button>` : ""}</div>`).join("");
+  const form = isParent()
+    ? `<form data-f="free" class="free-form"><input name="text" maxlength="60" required placeholder="e.g. Sorted the Tupperware cupboard" autocomplete="off">
+        <div class="free-row"><select name="kid">${[...KIDS, ...PARENTS].map((k) => `<option>${k}</option>`).join("")}</select>
+        <select name="pts">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${n === 2 ? " selected" : ""}>${n} point${n === 1 ? "" : "s"}</option>`).join("")}</select>
+        <button class="btn primary">Log it</button></div></form>`
+    : `<form data-f="free" class="free-form"><input name="text" maxlength="60" required placeholder="e.g. Sorted the Tupperware cupboard" autocomplete="off">
+        <button class="btn primary">I did this</button></form>`;
+  return `<div class="panel free"><b>Something else</b><small>Did a job that isn’t listed? Write it in. Mum or Dad sign it off for 1–5 points.</small>
+    ${doneList}${pendList}${form}</div>`;
+}
+
 function flagView(ev) {
   if (!isParent()) return "";
   const f = R.imbalance(ev);
@@ -301,7 +324,7 @@ function todayView() {
     <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section>
       ${ladderView(ev, day).replace('<section class="card">', '<section class="card" style="order:4">')}</div>
     <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
-      <div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}</div>${flagView(ev)}</section></div>
+      <div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}</div>${freeView(ev, day)}${flagView(ev)}</section></div>
     <div class="col">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
       ${PET_ON ? petBox(ev, day).replace('<section class="card pet-card">', `<section class="card pet-card" style="order:${isParent() ? 5 : 1}">`) : ""}</div>
   </main>`;
@@ -399,6 +422,7 @@ function describe(e) {
     case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
     case "reassign": return [e.by, e.bounced ? (e.to ? `${e.to} took ${jobName(e.job).toLowerCase()} so ${e.from} could cover` : `${e.from} moved to cover — ${jobName(e.job).toLowerCase()} waits for whoever’s free first`) : e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
     case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
+    case "free_done": return [e.kid, `${e.text} — ${e.pts} point${e.pts === 1 ? "" : "s"}, signed off by ${e.by}`];
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
     case "leave": return [e.kid, `Away ${spanTxt(e)} (${e.requestId ? "approved" : "added"} by ${e.by})`];
@@ -489,6 +513,7 @@ const actions = {
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
   "pet-choose": (d) => add({ type: "pet_choose", kid: S.me, species: d.species }),
+  "free-ok": (d) => add({ type: "free_done", kid: d.kid, text: d.text, pts: +d.pts, claimId: d.claim }),
   "pet-feed": () => add({ type: "pet_feed", kid: S.me }),
   "pet-seen": (d) => { try { localStorage.setItem(seenKey(), d.ts); } catch {} },
   "pet-name": () => { S.sheet = { kind: "petname", name: petState(S.events, S.me, today()).name }; },
@@ -558,6 +583,12 @@ document.addEventListener("submit", async (ev) => {
     if (data.wash === data.away) { alert("Pick different people to go first on washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
     await add({ type: "reset", start: { wash: data.wash, away: data.away } });
     S.sheet = null; S.screen = "today";
+  }
+  if (f.dataset.f === "free") {
+    const text = String(data.text || "").trim().slice(0, 60);
+    if (!text) return;
+    if (isParent()) await add({ type: "free_done", kid: data.kid, text, pts: Math.max(1, Math.min(5, +data.pts || 1)) });
+    else await add({ type: "free_claim", kid: S.me, text });
   }
   if (f.dataset.f === "petname") {
     const name = String(data.name || "").trim().slice(0, 16);

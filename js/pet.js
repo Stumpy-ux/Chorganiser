@@ -41,12 +41,13 @@ export const awards = (ev, who) => {
       pts = before === 0 ? base : before === 1 ? Math.max(1, Math.round(base / 2)) : 1;
       what = e.job === "dishes_wash" ? "a load of washing" : e.job === "dishes_away" ? "a load of drying and putting away" : claimLabel(e.job).toLowerCase();
     }
+    else if (e.type === "free_done") { pts = Math.max(1, Math.min(5, +e.pts || 1)); what = e.text; }   // "something else": Mum or Dad set 1–5
     if (pts) out.push({ e, date: e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
   }
   return out;
 };
 
-export const awardLine = (a) => `You did ${a.what} — you got ${a.pts} point${a.pts === 1 ? "" : "s"}${a.worn ? " (done it lately — try a different job for full points)" : ""}.`;
+export const awardLine = (a) => a.e.type === "free_done" ? `${a.what} — you got ${a.pts} point${a.pts === 1 ? "" : "s"}.` : `You did ${a.what} — you got ${a.pts} point${a.pts === 1 ? "" : "s"}${a.worn ? " (done it lately — try a different job for full points)" : ""}.`;
 
 // ---------- the pet, replayed day by day ----------
 // Points go into your bank. You feed the pet from the bank, one meal (3 points) at a time.
@@ -68,7 +69,7 @@ export const petState = (ev, who, today) => {
   let d = first && first <= today ? first : today;
   let stage = "choose", species = null, born = null, bornTs = 0, bowl = 0, bank = 0, empty = 0, lives = 0, diedOn = null, bloated = null;
   const graves = [];
-  const claimDays = new Set(aw.filter((a) => a.e.type === "claim_done").map((a) => a.date));
+  const claimDays = new Set(aw.filter((a) => a.e.type === "claim_done" || a.e.type === "free_done").map((a) => a.date));
   const nameAt = (fromTs, upto) => (names.filter((n) => n.ts >= fromTs && (!upto || n.date <= upto)).pop() || {}).name || null;
   // No claim job in the last 3 days (once the pet's at least 3 days old) and the bowl empties faster.
   const lazy = (day) => dayGap(born, day) >= LAZY_DAYS - 1 && ![0, 1, 2].some((k) => claimDays.has(addDays(day, -k)));

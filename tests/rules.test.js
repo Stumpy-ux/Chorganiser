@@ -283,6 +283,21 @@ test("pet: a dead pet goes in the graveyard with its name and age", () => {
   assert.equal(p.graves[0].name, "Gremlin"); assert.equal(p.graves[0].species, "cat"); assert.equal(p.graves[0].age, 3);
 });
 
+test("something else: Mum or Dad award 1–5 points; counts as a claim job", () => {
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" })];
+  ev.push(E({ type: "free_done", kid: "Ben", text: "Sorted the Tupperware cupboard", pts: 4, date: "2026-12-01" }));
+  ev.push(E({ type: "free_done", kid: "Ben", text: "Silly", pts: 9, date: "2026-12-01" }));      // capped at 5
+  assert.deepEqual(P.awards(ev, "Ben").map((a) => a.pts), [4, 5]);
+  assert.equal(P.awards(ev, "Ben")[0].what, "Sorted the Tupperware cupboard");
+  for (let i = 0; i < 4; i++) ev.push(feed("Ben", "2026-12-01"));
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 3);     // free job counts as a claim job for hunger
+  const fl = [E({ type: "free_done", kid: "Holly", text: "x", pts: 1, date: "2026-12-01" }),
+    E({ type: "free_done", kid: "Holly", text: "y", pts: 1, date: "2026-12-01" }),
+    E({ type: "free_done", kid: "Holly", text: "z", pts: 1, date: "2026-12-01" }),
+    E({ type: "claim_done", kid: "Emma", job: "oven_trays", date: "2026-12-01" })];
+  assert.equal(R.imbalance(fl).flagged, true);
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];

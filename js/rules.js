@@ -252,7 +252,7 @@ export const claimStatus = (ev, jobId, day) => {
 // Parents-only imbalance flag over the last N claim jobs done by kids.
 export const imbalance = (ev) => {
   const ids = new Set(CLAIM_JOBS.map((c) => c.id));
-  const recent = ev.filter((e) => e.type === "claim_done" && ids.has(e.job) && KIDS.includes(e.kid))
+  const recent = ev.filter((e) => ((e.type === "claim_done" && ids.has(e.job)) || e.type === "free_done") && KIDS.includes(e.kid))
     .sort((a, b) => b.ts - a.ts).slice(0, FLAG_WINDOW);
   const tally = Object.fromEntries(KIDS.map((k) => [k, 0]));
   recent.forEach((e) => tally[e.kid]++);
@@ -340,7 +340,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "extra_dishes"]);
+  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "extra_dishes"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {
