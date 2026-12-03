@@ -283,7 +283,8 @@ function todayView() {
     <div class="col"><section class="card" style="order:1"><h2 class="h">Dishes</h2>${dishesView(ev, day)}</section>
       ${ladderView(ev, day).replace('<section class="card">', '<section class="card" style="order:4">')}</div>
     <div class="col"><section class="card" style="order:3"><h2 class="h">Claim jobs — anyone</h2>
-      <div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}</div>${flagView(ev)}</section></div>
+      <div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today" && !c.parents).map((c) => claimRow(ev, c, day)).join("")}</div>
+      ${isParent() ? `<div class="claim-grid">${CLAIM_JOBS.filter((c) => c.where === "today" && c.parents).map((c) => claimRow(ev, c, day)).join("")}</div>` : ""}${flagView(ev)}</section></div>
     <div class="col">${dinnerView(ev, day).replace('<section class="card">', '<section class="card" style="order:2">')}
       ${PET_ON ? petBox(ev, day).replace('<section class="card pet-card">', `<section class="card pet-card" style="order:${isParent() ? 5 : 1}">`) : ""}</div>
   </main>`;
