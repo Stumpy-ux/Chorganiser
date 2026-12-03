@@ -134,6 +134,9 @@ nav button.on::before { background: var(--cream); }
 .two-up { display: grid; gap: 12px; }
 
 /* ---------- Desktop: fixed columns, nav along the top. Phones are unchanged. ---------- */
+.rung.now { background: transparent; border: 2px dashed var(--green); }
+.rung.now b { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+
 /* Tick boxes (leave approval) */
 .tick { display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 600; }
 .tick input { width: 20px; height: 20px; accent-color: var(--green); }
