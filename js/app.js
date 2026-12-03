@@ -157,14 +157,15 @@ function todayView() {
   const ev = S.events, day = today();
   const waiting = isParent() ? R.leaveRequests(ev) : [];
   const nudge = waiting.length ? `<section class="card"><h2 class="h">Leave requests</h2><div class="panel">
-    <b>${waiting.map((r) => esc(r.kid)).join(", ")} ${waiting.length === 1 ? "has" : "have"} asked for leave.</b>
+    <b>${(() => { const who = [...new Set(waiting.map((r) => r.kid))];
+      return `${esc(who.join(" and "))} ${who.length === 1 ? "has" : "have"} asked for leave (${waiting.length} request${waiting.length === 1 ? "" : "s"}).`; })()}</b>
     <button class="btn primary" data-a="go" data-v="leave">Review on the Leave screen</button></div></section>` : "";
-  return header("Today", nice(day)) + `<main>${nudge}
-    <section class="card"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}${extraView(ev, day)}</section>
-    ${dinnerView(ev, day)}
+  return header("Today", nice(day)) + `<main class="cols3">${nudge ? `<div class="full">${nudge}</div>` : ""}
+    <div class="col"><section class="card"><h2 class="h">Dishes</h2>${R.jobStatus(ev, day).map(roleView).join("")}${extraView(ev, day)}</section></div>
+    <div class="col">${dinnerView(ev, day)}
     <section class="card"><h2 class="h">Claim jobs — anyone</h2>
-      ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section>
-    ${ladderView(ev, day)}
+      ${CLAIM_JOBS.filter((c) => c.where === "today").map((c) => claimRow(ev, c, day)).join("")}${flagView(ev)}</section></div>
+    <div class="col">${ladderView(ev, day)}</div>
   </main>`;
 }
 
@@ -196,12 +197,12 @@ function weekendView() {
   const bins = CLAIM_JOBS.find((c) => c.id === "bins_monday");
   const binsCard = { ...bins, desc: `${bins.desc}. ${rec === null ? "Check if it’s recycling week." : rec ? "Recycling goes out too." : "Not recycling this week."}` };
   const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
-  return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main>
-    <section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
+  return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main class="cols3">
+    <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>
       <small>Order rotates every weekend. You can’t pick what you did last weekend.</small></div></section>
-    <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section>
-    <section class="card"><h2 class="h">Weekend chores</h2>${chores}
-      <p class="note">Whatever’s left after everyone picks stays open — anyone can claim it. Going away? Your weekend chore is due before you leave.</p></section>
+    <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
+    <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up">${chores}</div>
+      <p class="note">Whatever’s left after everyone picks stays open — anyone can claim it. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
 }
 
@@ -228,16 +229,16 @@ function leaveView() {
     ${isParent() ? `<div class="btns"><button class="btn primary" data-a="leave-approve" data-id="${r.id}">✓ Approve</button>
       <button class="btn outline" data-a="leave-decline" data-id="${r.id}">Decline</button></div>`
     : `<div class="status todo">Waiting for Mum or Dad to approve</div><div class="links"><button class="link" data-a="undo" data-id="${r.id}">Cancel request</button></div>`}</div>`).join("");
-  return header("Leave", "Who’s away") + `<main>
-    <button class="btn primary" data-a="leave-new">${isParent() ? "+ Add leave" : "+ Ask for leave"}</button>
-    ${reqs.length ? `<section class="card"><h2 class="h">${isParent() ? "Leave requests" : "Your requests"}</h2>${reqList}</section>` : ""}
-    <section class="card"><div class="month"><button data-a="month" data-v="-1" aria-label="Previous month" style="color:var(--cream)">‹</button>
+  return header("Leave", "Who’s away") + `<main class="cols3">
+    <div class="col"><button class="btn primary" style="order:1" data-a="leave-new">${isParent() ? "+ Add leave" : "+ Ask for leave"}</button>
+    ${reqs.length ? `<section class="card" style="order:2"><h2 class="h">${isParent() ? "Leave requests" : "Your requests"}</h2>${reqList}</section>` : ""}
+    <section class="card" style="order:4"><h2 class="h">Coming up</h2><div class="panel">${list}</div>
+      <p class="note">While someone’s away they’re skipped — the next person on the ladder takes the job, and they stay at the top for when they’re back.</p></section></div>
+    <div class="col span2"><section class="card" style="order:3"><div class="month"><button data-a="month" data-v="-1" aria-label="Previous month" style="color:var(--cream)">‹</button>
       <h2 class="h" style="font-size:26px">${base.toLocaleDateString("en-NZ", { month: "long", year: "numeric" })}</h2>
       <button data-a="month" data-v="1" aria-label="Next month" style="color:var(--cream)">›</button></div>
       <div class="panel"><div class="cal">${"MTWTFSS".split("").map((c) => `<div class="dow">${c}</div>`).join("")}${cells.join("")}</div>
-      <small>Letters show who’s away: ${KIDS.map((k) => `${k[0]} ${k}`).join(" · ")}</small></div></section>
-    <section class="card"><h2 class="h">Coming up</h2><div class="panel">${list}</div>
-      <p class="note">While someone’s away they’re skipped — the next person on the ladder takes the job, and they stay at the top for when they’re back.</p></section>
+      <small>Letters show who’s away: ${KIDS.map((k) => `${k[0]} ${k}`).join(" · ")}</small></div></section></div>
   </main>`;
 }
 

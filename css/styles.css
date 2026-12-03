@@ -129,18 +129,37 @@ nav button.on::before { background: var(--cream); }
   border-radius: 20px 20px 0 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
 .sheet .h { font-size: 30px; }
 
-/* ---------- Desktop: cards in a grid. Phones are unchanged. ---------- */
+/* Columns only exist on desktop; on phones they disappear and cards stack in order. */
+.col, .full { display: contents; }
+.two-up { display: grid; gap: 12px; }
+
+/* ---------- Desktop: fixed columns, nav along the top. Phones are unchanged. ---------- */
 @media (min-width: 900px) {
-  .top { padding-left: max(32px, calc((100vw - 1240px) / 2)); padding-right: max(32px, calc((100vw - 1240px) / 2)); }
+  body { padding-bottom: 0; padding-top: 56px; }
+  nav { top: 0; bottom: auto; height: 56px; padding: 0 max(32px, calc((100vw - 1240px) / 2)); justify-content: flex-end; gap: 8px; z-index: 6; }
+  nav button { flex: 0 0 auto; padding: 0 18px; align-content: center; }
+  nav button::before { order: 2; }
+  .top { padding: 28px max(32px, calc((100vw - 1240px) / 2)) 26px; }
+  .top .wordmark { display: none; }
+  .top-bar { position: fixed; top: 0; left: max(32px, calc((100vw - 1240px) / 2)); right: auto; height: 56px; z-index: 7; gap: 16px; color: var(--cream); }
+  .top-bar::before { content: "The Chorganiser"; font-family: var(--head); font-weight: 700; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; }
+  .top-bar .me { position: fixed; right: max(32px, calc((100vw - 1240px) / 2)); top: 10px; }
+  nav { padding-right: calc(max(32px, calc((100vw - 1240px) / 2)) + 52px); }
+  .title { font-size: 72px; margin-top: 0; }
   .demo { padding-left: max(32px, calc((100vw - 1240px) / 2)); }
-  main {
-    max-width: 1240px; padding: 28px 32px 40px;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    align-items: start; gap: 20px;
-  }
-  main > .btn { grid-column: 1 / -1; justify-self: start; padding: 12px 28px; flex: none; }
-  nav { justify-content: center; gap: 24px; }
-  nav button { flex: 0 0 140px; }
+
+  main { max-width: 1240px; padding: 28px 32px 48px; gap: 20px; align-items: start; }
+  main.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  main:not(.cols3) { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+  .col { display: grid; gap: 20px; align-content: start; }
+  .col.span2 { grid-column: span 2; }
+  .full { display: block; grid-column: 1 / -1; }
+  .full .card { grid-template-columns: 1fr auto; align-items: center; }
+  .full .card .panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .full .card .panel .btn { flex: none; padding: 12px 24px; }
+  .two-up { grid-template-columns: 1fr 1fr; }
+  .col > .btn { justify-self: start; padding: 12px 28px; flex: none; }
+  .cal .d { min-height: 64px; font-size: 16px; }
   .sheet-bg { align-items: center; }
   .sheet { border-radius: 20px; max-width: 480px; }
 }
