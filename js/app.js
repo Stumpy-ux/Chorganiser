@@ -342,8 +342,8 @@ const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)
 const ruleList = (li) => `<ul class="rules">${li.map((x) => `<li>${md(x)}</li>`).join("")}</ul>`;
 function rulesView() {
   return header("Rules", "The house rules, in writing") + `<main class="rules-page">${RULES.map((r) =>
-    `<section class="card"><h2 class="h">${esc(r.h)}</h2><div class="panel">${r.p ? `<p class="rule-p">${md(r.p)}</p>` : ""}${r.li ? ruleList(r.li) : ""}
-      ${(r.parts || []).map((x) => `<b class="rule-sub">${esc(x.sub)}</b>${ruleList(x.li)}`).join("")}</div></section>`).join("")}</main>`;
+    `<section class="card ${r.p || r.parts ? "wide" : ""}"><h2 class="h">${esc(r.h)}</h2><div class="panel ${r.parts ? "parts" : ""}">${r.p ? `<p class="rule-p">${md(r.p)}</p>` : ""}${r.li ? ruleList(r.li) : ""}
+      ${(r.parts || []).map((x) => `<div class="rule-part"><b class="rule-sub">${esc(x.sub)}</b>${ruleList(x.li)}</div>`).join("")}</div></section>`).join("")}</main>`;
 }
 
 function logView() {
