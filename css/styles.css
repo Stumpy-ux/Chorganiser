@@ -41,7 +41,7 @@ main { padding: 20px 16px 24px; display: grid; gap: 16px; max-width: 560px; marg
 .card { background: var(--bordo); color: var(--cream); border-radius: var(--radius); padding: 20px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card > .h { font-size: 36px; }
 .panel { background: var(--cream-light); color: var(--green); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
-.note { font-size: 12.5px; line-height: 1.4; opacity: .95; }
+.note { font-size: 15px; line-height: 1.45; opacity: .95; margin: 0; }
 
 /* Role panel */
 .who { display: flex; align-items: center; gap: 10px; }
@@ -157,6 +157,7 @@ nav button.on::before { background: var(--cream); }
   main.today { align-items: stretch; }
   main.today .col { grid-auto-rows: 1fr; }
   main.today .col > .card { height: 100%; align-content: start; }
+  .note { font-size: 16px; }
   .full { display: block; grid-column: 1 / -1; }
   .full .card { grid-template-columns: 1fr auto; align-items: center; }
   .full .card .panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
