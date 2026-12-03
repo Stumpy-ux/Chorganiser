@@ -5,6 +5,7 @@
 import { FIREBASE_CONFIG, FAMILY_ID } from "./config.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // ---------- demo mode ----------
@@ -18,7 +19,7 @@ function demoStore() {
     mode: "demo",
     async ready() {},
     subscribe(fn) { listeners.push(fn); fn(read().events); return () => (listeners = listeners.filter((x) => x !== fn)); },
-    async add(e) { const d = read(); d.events.push({ ...e, id: newId(), ts: Date.now() }); write(d); emit(); },
+    async add(e) { const d = read(); d.events.push(clean({ ...e, id: newId(), ts: Date.now() })); write(d); emit(); },
     async getPins() { return read().pins; },
     async setPin(name, hash) { const d = read(); d.pins[name] = hash; write(d); },
     async clearPin(name) { const d = read(); delete d.pins[name]; write(d); },
@@ -44,7 +45,8 @@ async function firebaseStore() {
     subscribe(fn) {
       return fs.onSnapshot(fs.query(events, fs.orderBy("ts")), (snap) => fn(snap.docs.map((d) => ({ ...d.data(), id: d.id }))));
     },
-    async add(e) { await fs.addDoc(events, { ...e, ts: Date.now() }); },
+    // Firebase rejects fields that are undefined, so drop them before saving.
+    async add(e) { await fs.addDoc(events, clean({ ...e, ts: Date.now() })); },
     async getPins() { const s = await fs.getDoc(pinsDoc); return s.exists() ? s.data() : {}; },
     async setPin(name, hash) { await fs.setDoc(pinsDoc, { [name]: hash }, { merge: true }); },
     async clearPin(name) { await fs.updateDoc(pinsDoc, { [name]: fs.deleteField() }); },

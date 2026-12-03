@@ -375,7 +375,9 @@ const actions = {
   "reset-open": () => { S.sheet = { kind: "reset" }; },
   extra: (d) => add({ type: "extra_dishes", kid: d.kid }),
   "leave-approve": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
-    return add({ type: "leave", kid: r.kid, from: r.from, fromTime: r.fromTime, to: r.to, toTime: r.toTime, block: r.block, note: r.note || "", requestId: r.id }); },
+    const lv = { type: "leave", kid: r.kid, from: r.from, to: r.to, note: r.note || "", requestId: r.id };
+    for (const f of ["fromTime", "toTime", "block"]) if (r[f]) lv[f] = r[f];
+    return add(lv); },
   "leave-decline": (d) => { const r = S.events.find((e) => e.id === d.id); if (!r) return;
     return add({ type: "leave_decline", kid: r.kid, requestId: r.id }); },
   month: (d) => { S.monthOffset += Number(d.v); },
