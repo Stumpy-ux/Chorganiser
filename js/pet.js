@@ -51,7 +51,7 @@ export const awardLine = (a) => `You did ${a.what} — you got ${a.pts} point${a
 // ---------- the pet, replayed day by day ----------
 // Points go into your bank. You feed the pet from the bank, one meal (3 points) at a time.
 // Feed it when the bowl already holds more than 3 meals and it's bloated and sick for the day — that meal is wasted.
-export const MEAL = 3, FULL = 3 * MEAL;
+export const MEAL = 3, FULL = 3 * MEAL, BOWL = FULL + MEAL;   // the bowl holds 12 points; a meal that won't fit = overfed
 const MOODS = [
   { min: FULL, id: "happy", word: "Happy" },
   { min: 4, id: "peckish", word: "Peckish" },

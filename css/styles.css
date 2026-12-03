@@ -149,9 +149,10 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; }
 .pick-pet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pet-choice { display: grid; justify-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; border: 2px solid var(--green); background: var(--cream); color: var(--green); font: 600 16px var(--body); cursor: pointer; }
 .food { display: flex; gap: 4px; flex-wrap: wrap; }
-.food span { display: inline-block; width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--green); }
+.food span { display: inline-block; width: 14px; height: 18px; border-radius: 4px; border: 2px solid var(--green); }
 .food span.full { background: var(--green); }
-.food span.over { margin-left: 8px; border-style: dashed; }
+.food span.meal { margin-left: 6px; }
+.food { flex-wrap: nowrap; }
 .status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--cream); font-weight: 800; }
 .claim-grid { display: grid; gap: 12px; }
 .pet-news { display: grid; gap: 6px; margin-top: 10px; }

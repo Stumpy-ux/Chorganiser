@@ -2,7 +2,7 @@
 import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
-import { petState, petLine, petSprite, graveSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL } from "./pet.js";
+import { petState, petLine, petSprite, graveSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL, BOWL } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -228,13 +228,13 @@ function ladderView(ev, day) {
 const seenKey = () => `chorganiser:petseen:${S.me}`;
 const petSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
 const owner = (p) => (p.who === S.me ? "You" : p.who);
-// Bowl: one square per meal, with the "full" line at 3 meals.
-const foodBar = (p) => `<div class="food" aria-label="Bowl: ${p.bowl} points">${Array.from({ length: Math.max(4, Math.ceil(p.bowl / MEAL)) }, (_, i) =>
-  `<span class="${i < Math.ceil(p.bowl / MEAL) ? "full" : ""}${i === FULL / MEAL ? " over" : ""}"></span>`).join("")}</div>
+// Bowl: one slot per point (holds 12). Grouped in threes, one meal each.
+const foodBar = (p) => `<div class="food" aria-label="Bowl: ${p.bowl} of ${BOWL} points">${Array.from({ length: BOWL }, (_, i) =>
+  `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}"></span>`).join("")}</div>
   <small>Bowl: ${p.bowl} point${p.bowl === 1 ? "" : "s"} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
-  ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small>It’s full — feed it now and it’ll be sick.</small>` : ""}`
+  ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">No room for a meal — feed it now and it’ll be sick.</small>` : ""}`
   : `<button class="btn outline" disabled>Feed — need ${MEAL} points</button>`;
 // The nag on Today.
 const hungryNote = (p) => !p.hungry ? "" : p.canFeed
