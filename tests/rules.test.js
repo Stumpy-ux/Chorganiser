@@ -232,6 +232,37 @@ test("kid says done: waits for approval; approve completes, decline clears", () 
   assert.equal(R.jobStatus(declined, day)[0].state, "todo");
 });
 
+test("each washed load gets its own putter-away; nobody is stuck with two loads", () => {
+  const day = "2026-12-03";
+  const a1 = R.assignment([], day);               // load 1: washer + putter
+  const ev = [E({ type: "signoff", kid: a1.wash, job: "wash", date: day })]; // load 1 washed
+  const st = R.jobStatus(ev, day);
+  const washNow = st[0].kid;
+  const aways = st.filter((x) => x.job.id === "away");
+  assert.equal(aways.length, 2);                 // load 1 put-away still to do + load 2 put-away
+  assert.equal(aways[0].kid, a1.away);           // load 1 keeps its putter
+  assert.notEqual(aways[1].kid, a1.away);        // load 2 goes to someone else
+  assert.notEqual(washNow, a1.away);             // the busy putter isn't made to wash either
+  ev.push(E({ type: "signoff", kid: a1.away, job: "away", date: day }));
+  assert.equal(R.jobStatus(ev, day).filter((x) => x.job.id === "away").length, 1);
+});
+
+test("third load with everyone busy waits for whoever frees up first", () => {
+  const day = "2026-12-03";
+  const ev = [];
+  for (let i = 0; i < 2; i++) { const w = R.assignment(ev, day).wash; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
+  const aways = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
+  const kids = aways.filter((x) => x.kid).map((x) => x.kid);
+  assert.equal(new Set(kids).size, kids.length, "nobody holds two put-aways");
+  assert.ok(aways.some((x) => x.waitingFree));
+  // first to finish takes the waiting load
+  const first = aways.find((x) => x.kid);
+  ev.push(E({ type: "signoff", kid: first.kid, job: "away", date: day }));
+  const after = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
+  assert.ok(!after.some((x) => x.waitingFree));
+  assert.ok(after.some((x) => x.kid === first.kid && x.label === "This load"));
+});
+
 // Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;

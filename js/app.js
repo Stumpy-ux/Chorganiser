@@ -82,6 +82,8 @@ function statusLine(s) {
 }
 
 function roleView(s) {
+  if (s.waitingFree) return `<div class="panel"><div class="who"><span class="name">Next free person</span><span class="tag">${esc(s.job.name)}</span></div>
+    <div class="desc">Everyone’s busy putting away an earlier load. Whoever finishes first takes this one.</div></div>`;
   if (!s.kid) return `<div class="panel"><div class="who"><span class="name">Nobody home</span><span class="tag">${esc(s.job.name)}</span></div>
     <div class="desc">Everyone’s on leave — Mum or Dad.</div></div>`;
   let actions = "";
@@ -105,8 +107,9 @@ function roleView(s) {
   } else if (s.kid === S.me && s.state === "claimed") {
     actions = `<div class="links"><button class="link" data-a="undo" data-id="${s.claimed.id}">Cancel — not done yet</button></div>`;
   }
+  const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
   return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
-    <div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
+    ${label}<div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
 }
 
 // Dishes work in loads: one washer + one put-away per load, as many loads as needed.
@@ -116,7 +119,7 @@ function dishesView(ev, day) {
   const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
     const who = e.type === "signoff" ? e.kid : `${e.by} (for ${e.kid})`;
     return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
-  return `<p class="note">Up now. As soon as a job is signed off, the next person on that ladder moves up.</p>
+  return `<p class="note">Each load has its own washer and its own putter-away. Once the washing is signed off, the next load starts with the next people on the ladder.</p>
     ${st.map(roleView).join("")}${doneList}`;
 }
 
