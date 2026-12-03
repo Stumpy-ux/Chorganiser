@@ -2,7 +2,7 @@
 // Edit this file to change names or connect Firebase.
 
 // Shown in the account menu so you can check a phone has the latest version.
-export const VERSION = "1.13";
+export const VERSION = "1.14";
 
 export const KIDS = ["Holly", "Emma", "Ben"];
 export const PARENTS = ["Mum", "Dad"];
@@ -26,6 +26,7 @@ export const CLAIM_JOBS = [
   { id: "kitchen_bin", name: "Kitchen bin full", desc: "Empty into the outside bin", where: "today" },
   { id: "recycling", name: "Inside recycling full", desc: "Empty into the outside recycling bin", where: "today" },
   { id: "towels_sort", name: "Fold towels & sort laundry", desc: "Fold the towels and sort the clean laundry", where: "today", repeat: true },
+  { id: "oven_trays", name: "Oven trays", desc: "Wash and put away the oven trays", where: "today", repeat: true },
   { id: "laundry_load", name: "Laundry load", desc: "Put a load through and hang it out or dry it", where: "today", repeat: true },
   { id: "bins_monday", name: "Bins out for Monday", desc: "All inside bins into the outside bin, out to the road", where: "weekend" },
 ];
