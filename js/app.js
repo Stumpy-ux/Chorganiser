@@ -2,7 +2,7 @@
 import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
-import { petState, petLine, petSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN } from "./pet.js";
+import { petState, petLine, petSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, MEAL, FULL } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -228,8 +228,17 @@ function ladderView(ev, day) {
 const seenKey = () => `chorganiser:petseen:${S.me}`;
 const petSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
 const owner = (p) => (p.who === S.me ? "You" : p.who);
-const foodBar = (p) => `<div class="food" aria-label="Food: ${p.bar} points">${Array.from({ length: Math.min(10, Math.ceil(Math.max(p.bar, 1) / DRAIN)) }, (_, i) =>
-  `<span class="${i < p.daysOfFood ? "full" : ""}"></span>`).join("")}</div><small>${p.bar} point${p.bar === 1 ? "" : "s"} in the bowl — about ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"} of food</small>`;
+// Bowl: one square per meal, with the "full" line at 3 meals.
+const foodBar = (p) => `<div class="food" aria-label="Bowl: ${p.bowl} points">${Array.from({ length: Math.max(4, Math.ceil(p.bowl / MEAL)) }, (_, i) =>
+  `<span class="${i < Math.ceil(p.bowl / MEAL) ? "full" : ""}${i === FULL / MEAL ? " over" : ""}"></span>`).join("")}</div>
+  <small>Bowl: ${p.bowl} point${p.bowl === 1 ? "" : "s"} (about ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"}) · Bank: ${p.bank}</small>`;
+const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
+  ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small>It’s full — feed it now and it’ll be sick.</small>` : ""}`
+  : `<button class="btn outline" disabled>Feed — need ${MEAL} points</button>`;
+// The nag on Today.
+const hungryNote = (p) => !p.hungry ? "" : p.canFeed
+  ? `<div class="status info">Your pet’s hungry — feed it.</div>`
+  : `<div class="status alarm">Your pet’s hungry and you’ve got no points — do a job! Or it DIES.</div>`;
 
 function speciesPicker(p) {
   return `<div class="pick-pet">${SPECIES.map((sp) => `<button class="pet-choice" data-a="pet-choose" data-species="${sp.id}">
@@ -245,8 +254,9 @@ function petBox(ev, day) {
   return `<section class="card pet-card"><h2 class="h">${esc(p.name || (p.stage === "choose" ? "Your pet" : p.kindName))}</h2>
     <div class="panel pet"><button class="pet-stage plain" data-a="go" data-v="pet">${p.stage === "choose" ? speciesHint() : petSprite(p, 5)}</button>
       <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
-        ${p.stage === "alive" ? `<small>About ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"} of food${p.earnedToday.length ? ` · +${p.earnedToday.reduce((n, a) => n + a.pts, 0)} today` : ""}</small>` : ""}
-        <button class="link" data-a="go" data-v="pet">${p.stage === "choose" ? "Pick your pet" : "See pets"}</button></div></div>${news}</section>`;
+        ${p.stage === "alive" ? `<small>About ${p.daysOfFood} day${p.daysOfFood === 1 ? "" : "s"} in the bowl · ${p.bank} in the bank</small>` : ""}
+        <button class="link" data-a="go" data-v="pet">${p.stage === "choose" ? "Pick your pet" : "See pets"}</button></div></div>
+    ${hungryNote(p)}${p.stage === "alive" ? `<div class="btns">${feedBtn(p)}</div>` : ""}${news}</section>`;
 }
 const speciesHint = () => `<span class="pet-q">?</span>`;
 
@@ -257,7 +267,8 @@ function petPageView() {
   if (p.stage === "choose") mine = `<div class="panel"><b>Pick your pet</b><small>It’s fed by your own signed-off jobs. Starts small and grows after a week.</small>${speciesPicker(p)}</div>`;
   else mine = `<div class="panel pet big"><div class="pet-stage">${petSprite(p, 10)}</div>
       <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
-        ${p.stage === "alive" ? foodBar(p) : `<small>${p.fund} of ${NEW_PET} points towards a new one</small>`}
+        ${p.stage === "alive" ? foodBar(p) : `<small>Bank: ${p.bank} of ${NEW_PET} points for a new one</small>`}
+        ${feedBtn(p)}
         <small>${esc(p.kindName)}${p.stage === "alive" ? ` · ${p.age} day${p.age === 1 ? "" : "s"} old${p.grown ? "" : ` · grows up in ${GROWN_AT - p.age} day${GROWN_AT - p.age === 1 ? "" : "s"}`}` : ""}${p.lives > 1 ? ` · pet no. ${p.lives}` : ""}</small>
         ${p.stage === "alive" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}</div></div>
     ${p.canBuy ? `<div class="panel"><b>Get a new pet — ${NEW_PET} points</b>${speciesPicker(p)}</div>` : ""}`;
@@ -267,7 +278,7 @@ function petPageView() {
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
     <section class="card"><h2 class="h">Everyone’s pets</h2><div class="pets">${others.map((o) => `<div class="panel pet small">
       <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>
-      <p class="note">Every job is worth points once it’s signed off. Points fill the bowl; it empties 3 a day (1 a day on leave). Empty for 2 days and it dies — a new one costs ${NEW_PET} points.</p></section>
+      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day (1 a day on leave). Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points.</p></section>
   </main>`;
 }
 
@@ -471,6 +482,7 @@ const actions = {
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
   "pet-choose": (d) => add({ type: "pet_choose", kid: S.me, species: d.species }),
+  "pet-feed": () => add({ type: "pet_feed", kid: S.me }),
   "pet-seen": (d) => { try { localStorage.setItem(seenKey(), d.ts); } catch {} },
   "pet-name": () => { S.sheet = { kind: "petname", name: petState(S.events, S.me, today()).name }; },
   pull: async (d) => {

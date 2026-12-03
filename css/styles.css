@@ -118,7 +118,7 @@ label { font-weight: 700; font-size: 14px; display: grid; gap: 6px; }
 nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bordo); display: flex;
   padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); z-index: 5; }
 nav button { flex: 1 1 0; min-width: 0; padding: 0 2px; background: none; color: var(--cream); opacity: .7; font-family: var(--head); font-weight: 600;
-  font-size: 16px; text-transform: uppercase; display: grid; justify-items: center; gap: 4px; }
+  font-size: 15px; text-transform: uppercase; display: grid; justify-items: center; gap: 4px; }
 nav button::before { content: ""; width: 28px; height: 4px; border-radius: 2px; }
 nav button.on { opacity: 1; font-weight: 800; }
 nav button.on::before { background: var(--cream); }
@@ -151,6 +151,8 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; }
 .food { display: flex; gap: 4px; flex-wrap: wrap; }
 .food span { display: inline-block; width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--green); }
 .food span.full { background: var(--green); }
+.food span.over { margin-left: 8px; border-style: dashed; }
+.status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--cream); font-weight: 800; }
 .claim-grid { display: grid; gap: 12px; }
 .pet-news { display: grid; gap: 6px; margin-top: 10px; }
 .pet-news .link { color: var(--cream); justify-self: start; }

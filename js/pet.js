@@ -49,51 +49,63 @@ export const awards = (ev, who) => {
 export const awardLine = (a) => `You did ${a.what} — you got ${a.pts} point${a.pts === 1 ? "" : "s"}${a.worn ? " (done it lately — try a different job for full points)" : ""}.`;
 
 // ---------- the pet, replayed day by day ----------
+// Points go into your bank. You feed the pet from the bank, one meal (3 points) at a time.
+// Feed it when the bowl already holds more than 3 meals and it's bloated and sick for the day — that meal is wasted.
+export const MEAL = 3, FULL = 3 * MEAL;
 const MOODS = [
-  { min: 3 * DRAIN, id: "happy", word: "Happy" },
+  { min: FULL, id: "happy", word: "Happy" },
   { min: 4, id: "peckish", word: "Peckish" },
-  { min: 1, id: "grumpy", word: "Grumpy" },
-  { min: 0, id: "sick", word: "Sick" },
+  { min: 1, id: "grumpy", word: "Hungry" },
+  { min: 0, id: "sick", word: "Starving" },
 ];
 
 export const petState = (ev, who, today) => {
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
   const first = reset ? reset.date : ev.map((e) => e.date).filter(Boolean).sort()[0];
   const aw = awards(ev, who);
-  const chooses = ev.filter((e) => e.type === "pet_choose" && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  const acts = ev.filter((e) => (e.type === "pet_choose" || e.type === "pet_feed") && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
   const names = ev.filter((e) => e.type === "pet_name" && e.kid === who).sort((a, b) => a.ts - b.ts);
   let d = first && first <= today ? first : today;
-  let stage = "choose", species = null, born = null, bornTs = 0, bar = 0, fund = 0, empty = 0, lives = 0, diedOn = null;
+  let stage = "choose", species = null, born = null, bornTs = 0, bowl = 0, bank = 0, empty = 0, lives = 0, diedOn = null, bloated = null;
   for (;;) {
-    const todays = [...aw.filter((a) => a.date === d).map((a) => ({ ts: a.e.ts, a })), ...chooses.filter((c) => c.date === d).map((c) => ({ ts: c.ts, c }))]
+    const todays = [...aw.filter((a) => a.date === d).map((a) => ({ ts: a.e.ts, a })), ...acts.filter((c) => c.date === d).map((c) => ({ ts: c.ts, c }))]
       .sort((x, y) => x.ts - y.ts);
     for (const t of todays) {
-      if (t.a) { if (stage === "alive") { bar += t.a.pts; empty = 0; } else fund += t.a.pts; }
-      else {
+      if (t.a) { bank += t.a.pts; continue; }
+      const c = t.c;
+      if (c.type === "pet_choose") {
         const cost = stage === "dead" ? NEW_PET : 0;
-        if (stage === "alive" || fund < cost) continue;      // already has one / can't afford
-        fund -= cost;
-        bar = fund + (lives === 0 ? STARTER : 0); fund = 0;
-        stage = "alive"; species = t.c.species; born = d; bornTs = t.c.ts; lives++; empty = 0; diedOn = null;
+        if (stage === "alive" || bank < cost) continue;     // already has one / can't afford
+        bank -= cost;
+        bowl = lives === 0 ? STARTER : 0;
+        stage = "alive"; species = c.species; born = d; bornTs = c.ts; lives++; empty = 0; diedOn = null; bloated = null;
+      } else if (c.type === "pet_feed") {
+        if (stage !== "alive" || bank < MEAL) continue;
+        bank -= MEAL;
+        if (bowl > FULL) bloated = d;                       // overfed: sick for the day, meal wasted
+        else { bowl += MEAL; empty = 0; }
       }
     }
     if (d === today) break;
-    if (stage === "alive") {                                   // end of the day: it eats
+    if (stage === "alive") {                                   // end of the day: it eats from the bowl
       const away = KIDS.includes(who) && onLeave(ev, who, d);
-      bar = Math.max(0, bar - (away ? DRAIN_LEAVE : DRAIN));
-      if (bar === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) { stage = "dead"; diedOn = d; } } else empty = 0;
+      bowl = Math.max(0, bowl - (away ? DRAIN_LEAVE : DRAIN));
+      if (bowl === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) { stage = "dead"; diedOn = d; } } else empty = 0;
     }
     d = addDays(d, 1);
   }
   const nm = born ? names.filter((n) => n.ts >= bornTs).pop() : null;
   const age = born ? dayGap(born, today) : 0;
-  const mood = stage === "alive" ? MOODS.find((m) => bar >= m.min) : null;
+  const isBloated = stage === "alive" && bloated === today;
+  const mood = stage === "alive" ? (isBloated ? { id: "bloated", word: "Bloated" } : MOODS.find((m) => bowl >= m.min)) : null;
   const sp = SPECIES.find((s) => s.id === species) || null;
   const grown = age >= GROWN_AT;
-  return { who, stage, species, sp, grown, kindName: sp ? (grown ? sp.name : sp.baby) : "", age, bar, fund, lives, diedOn,
+  return { who, stage, species, sp, grown, kindName: sp ? (grown ? sp.name : sp.baby) : "", age, bowl, bar: bowl, bank, lives, diedOn,
     name: nm ? nm.name : null,
     mood: stage === "alive" ? mood.id : stage, word: stage === "alive" ? mood.word : stage === "dead" ? "Dead" : "No pet yet",
-    daysOfFood: Math.floor(bar / DRAIN), canBuy: stage === "dead" && fund >= NEW_PET, toBuy: Math.max(0, NEW_PET - fund),
+    daysOfFood: Math.floor(bowl / DRAIN), meals: Math.floor(bowl / MEAL), canFeed: stage === "alive" && bank >= MEAL,
+    wouldOverfeed: bowl > FULL, hungry: stage === "alive" && bowl < 4,
+    canBuy: stage === "dead" && bank >= NEW_PET, toBuy: Math.max(0, NEW_PET - bank),
     earnedToday: aw.filter((a) => a.date === today), recent: aw.slice(-8).reverse(), lastAwardTs: aw.length ? aw[aw.length - 1].e.ts : 0, allAwards: aw };
 };
 
@@ -107,8 +119,9 @@ export const petLine = (p) => {
     case "happy": return `${n} is well fed and smug about it.`;
     case "peckish": return `${n} is getting peckish.`;
     case "grumpy": return `${n} is hungry and not impressed with you.`;
-    case "sick": return `${n} is sick. The bowl’s empty — do a job.`;
-    case "dead": return p.canBuy ? `${n} died. You’ve got enough points for a new one.` : `${n} died. ${p.toBuy} more point${p.toBuy === 1 ? "" : "s"} and you can get a new one.`;
+    case "sick": return `${n} is starving. The bowl’s empty.`;
+    case "bloated": return `${n} ate too much and feels sick. No more food today.`;
+    case "dead": return p.canBuy ? `${n} died. You’ve got enough points for a new one.` : `${n} died. ${p.toBuy} more point${p.toBuy === 1 ? "" : "s"} in the bank and you can get a new one.`;
     default: return "";
   }
 };
@@ -124,7 +137,7 @@ export const petSprite = (p, px = 8) => {
   const sym = (x, y, c) => { put(x, y, c); put(N - 1 - Math.round(x), y, c); };   // draw on the left, mirror to the right
   const s = p.species || "cat";
   const mood = p.mood;
-  const body = mood === "dead" ? DEAD : mood === "sick" ? SICK[s] : BODY[s];
+  const body = mood === "dead" ? DEAD : mood === "sick" || mood === "bloated" ? SICK[s] : BODY[s];
   const accent = mood === "dead" ? "#A8998A" : DARK;
   const grown = p.grown;
   const cx = 7.5, r = grown ? 4.6 : 5.0, cy = grown ? 6.2 : 9.0;
@@ -154,6 +167,7 @@ export const petSprite = (p, px = 8) => {
     case "peckish": [lx, rx].forEach((x) => { put(x, ey, f); put(x, ey + 1, f); }); flat(); break;
     case "grumpy": put(lx - 1, ey - 1, f); put(lx, ey, f); put(rx + 1, ey - 1, f); put(rx, ey, f); put(lx, ey + 1, f); put(rx, ey + 1, f); frown(); break;
     case "sick": [lx, rx].forEach((x) => { put(x - 1, ey + 1, f); put(x, ey + 1, f); }); frown(); put(rx + 3, ey - 2, "#7FB3D5"); put(rx + 3, ey - 1, "#7FB3D5"); break;
+    case "bloated": [lx, rx].forEach((x) => { put(x - 1, ey, f); put(x, ey, f); put(x + 1, ey, f); }); frown(); sym(3, my, body); sym(2, my, body); break;
     case "dead": [lx, rx].forEach((x) => { put(x - 1, ey - 1, f); put(x + 1, ey - 1, f); put(x, ey, f); put(x - 1, ey + 1, f); put(x + 1, ey + 1, f); }); flat(); break;
     default: break;
   }

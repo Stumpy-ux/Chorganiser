@@ -211,53 +211,64 @@ test("leave: Mum or Dad can mark the leaving day and the day back as off dishes"
 
 const reset1 = () => E({ type: "reset", date: "2026-12-01", start: { wash: "Holly", away: "Emma" } });
 
-test("pet: choose, feed, drain 3 a day, die after 2 empty days, buy a new one for 15", () => {
+const feed = (kid, date) => E({ type: "pet_feed", kid, date });
+
+test("pet: points go to the bank; feed from the bank; drain 3 a day; dies after 2 empty days even with points banked", () => {
   const ev = [reset1()];
   assert.equal(P.petState(ev, "Ben", "2026-12-01").stage, "choose");
   ev.push(E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" }));
   ev.push(E({ type: "signoff", kid: "Ben", job: "wash", date: "2026-12-01" }));
   let p = P.petState(ev, "Ben", "2026-12-01");
-  assert.equal(p.stage, "alive"); assert.equal(p.bar, 9); assert.equal(p.mood, "happy"); assert.equal(p.kindName, "Kitten");
-  assert.equal(P.petState(ev, "Ben", "2026-12-02").bar, 6);           // peckish
-  assert.equal(P.petState(ev, "Ben", "2026-12-02").mood, "peckish");
-  assert.equal(P.petState(ev, "Ben", "2026-12-03").mood, "grumpy");    // 3
-  assert.equal(P.petState(ev, "Ben", "2026-12-04").mood, "sick");      // 0, empty 1 day
-  assert.equal(P.petState(ev, "Ben", "2026-12-05").stage, "dead");     // empty 2 days
-  // earning while dead goes towards a new one
-  ev.push(E({ type: "weekend_done", kid: "Ben", chore: "bathroom", date: "2026-12-06" }));   // 5
-  ev.push(E({ type: "signoff", kid: "Ben", job: "away", date: "2026-12-07" }));             // 3 → 8
-  p = P.petState(ev, "Ben", "2026-12-07");
-  assert.equal(p.fund, 8); assert.equal(p.canBuy, false); assert.equal(p.toBuy, 7);
-  ev.push(E({ type: "pet_choose", kid: "Ben", species: "dog", date: "2026-12-07" }));       // can't afford: ignored
-  assert.equal(P.petState(ev, "Ben", "2026-12-07").stage, "dead");
-  ev.push(E({ type: "weekend_done", kid: "Ben", chore: "toilet", date: "2026-12-08" }));    // 4 → 12
-  ev.push(E({ type: "weekend_done", kid: "Ben", chore: "floors", date: "2026-12-08" }));    // 4 → 16
-  assert.equal(P.petState(ev, "Ben", "2026-12-08").canBuy, true);
-  ev.push(E({ type: "pet_choose", kid: "Ben", species: "dog", date: "2026-12-08" }));
-  p = P.petState(ev, "Ben", "2026-12-08");
-  assert.equal(p.stage, "alive"); assert.equal(p.species, "dog"); assert.equal(p.bar, 1); assert.equal(p.lives, 2);
+  assert.equal(p.stage, "alive"); assert.equal(p.bowl, 6); assert.equal(p.bank, 3); assert.equal(p.kindName, "Kitten");
+  ev.push(feed("Ben", "2026-12-01"));
+  p = P.petState(ev, "Ben", "2026-12-01");
+  assert.equal(p.bowl, 9); assert.equal(p.bank, 0); assert.equal(p.mood, "happy");
+  assert.equal(P.petState(ev, "Ben", "2026-12-02").bowl, 6);
+  ev.push(E({ type: "weekend_done", kid: "Ben", chore: "bathroom", date: "2026-12-02" }));   // 5 banked, not fed
+  assert.equal(P.petState(ev, "Ben", "2026-12-04").mood, "sick");      // bowl 0
+  assert.equal(P.petState(ev, "Ben", "2026-12-04").hungry, true);
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").stage, "dead");     // 2 days empty, 5 still in the bank
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").bank, 5);
 });
 
-test("pet: claim jobs wear off over 3 days; points bank with no cap; grows after a week", () => {
+test("pet: overfeeding makes it bloated for the day and wastes the meal", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Emma", species: "bird", date: "2026-12-01" })];
-  const oven = (date) => E({ type: "claim_done", kid: "Emma", job: "oven_trays", date });
-  ev.push(oven("2026-12-01"), oven("2026-12-01"), oven("2026-12-02"), oven("2026-12-06"));
-  const pts = P.awards(ev, "Emma").map((a) => a.pts);
-  assert.deepEqual(pts, [2, 1, 1, 2]);                       // full again once 3 days clear
-  for (let i = 0; i < 10; i++) ev.push(E({ type: "weekend_done", kid: "Emma", chore: "bathroom", date: "2026-12-01" }));
-  const p = P.petState(ev, "Emma", "2026-12-08");
-  assert.ok(p.bar > 30); assert.equal(p.grown, true); assert.equal(p.kindName, "Bird");
+  for (let i = 0; i < 4; i++) ev.push(E({ type: "weekend_done", kid: "Emma", chore: "bathroom", date: "2026-12-01" }));   // 20 banked
+  ev.push(feed("Emma", "2026-12-01"), feed("Emma", "2026-12-01"));   // 6 → 9 → 12
+  let p = P.petState(ev, "Emma", "2026-12-01");
+  assert.equal(p.bowl, 12); assert.equal(p.wouldOverfeed, true); assert.equal(p.mood, "happy");
+  ev.push(feed("Emma", "2026-12-01"));                                  // over the top
+  p = P.petState(ev, "Emma", "2026-12-01");
+  assert.equal(p.mood, "bloated"); assert.equal(p.bowl, 12); assert.equal(p.bank, 11);
+  assert.equal(P.petState(ev, "Emma", "2026-12-02").mood, "happy");    // over it the next day (bowl 9)
 });
 
-test("pet: approved leave drains 1 a day; Mum and Dad's pets are fed by their own jobs", () => {
+test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a week", () => {
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" })];
+  const dead = "2026-12-03";                                            // starter 6 → 3 → 0 (empty 1) → dead on 12-03 end
+  assert.equal(P.petState(ev, "Holly", "2026-12-04").stage, "dead");
+  for (let i = 0; i < 3; i++) ev.push(E({ type: "weekend_done", kid: "Holly", chore: "bathroom", date: "2026-12-04" }));   // 15
+  assert.equal(P.petState(ev, "Holly", "2026-12-04").canBuy, true);
+  ev.push(E({ type: "pet_choose", kid: "Holly", species: "dog", date: "2026-12-04" }));
+  const p = P.petState(ev, "Holly", "2026-12-04");
+  assert.equal(p.stage, "alive"); assert.equal(p.species, "dog"); assert.equal(p.bank, 0); assert.equal(p.bowl, 0); assert.equal(p.lives, 2);
+  const oven = (date) => E({ type: "claim_done", kid: "Emma", job: "oven_trays", date });
+  const ev2 = [reset1(), oven("2026-12-01"), oven("2026-12-01"), oven("2026-12-02"), oven("2026-12-06")];
+  assert.deepEqual(P.awards(ev2, "Emma").map((a) => a.pts), [2, 1, 1, 2]);
+  const ev3 = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" })];
+  for (let d = 1; d <= 8; d++) { const date = `2026-12-0${d}`; ev3.push(E({ type: "signoff", kid: "Ben", job: "wash", date }), feed("Ben", date)); }
+  assert.equal(P.petState(ev3, "Ben", "2026-12-08").grown, true);
+  assert.equal(P.petState(ev3, "Ben", "2026-12-08").kindName, "Cat");
+});
+
+test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];
-  assert.equal(P.petState(ev, "Holly", "2026-12-05").bar, 6 - 4);
-  ev.push(E({ type: "pet_choose", kid: "Dad", species: "dog", date: "2026-12-01" }),
-    E({ type: "parentdid", kid: "Dad", job: "wash", date: "2026-12-01" }),
+  assert.equal(P.petState(ev, "Holly", "2026-12-05").bowl, 6 - 4);
+  ev.push(E({ type: "parentdid", kid: "Dad", job: "wash", date: "2026-12-01" }),
     E({ type: "claim_done", kid: "Dad", job: "dishes_away", date: "2026-12-01" }),
     E({ type: "claim_done", kid: "Dad", job: "dishes_away", date: "2026-12-01" }));
-  assert.equal(P.petState(ev, "Dad", "2026-12-01").bar, 6 + 3 + 3 + 3);
+  assert.equal(P.petState(ev, "Dad", "2026-12-01").bank, 9);
 });
 
 test("weekend: if every chore you're due is taken, you can take what's left", () => {

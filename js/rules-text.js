@@ -61,9 +61,11 @@ export const RULES = [
     "**Points:** washing 3, drying & putting away 3, cooking 3, helping 2, toilet 4, bathroom 5, floors 4, vacuuming 3, bins out 2. Claim jobs: kitchen bin 1, recycling 1, towels & laundry sort 2, oven trays 2, laundry load 2.",
     "**Claim jobs wear off:** do the same one again within 3 days and it’s worth half, then 1. A different job pays full points.",
     "Points only feed the pet. They never change the ladder.",
-    "The bowl empties 3 points a day (1 a day on approved leave). There’s no limit on how much you can bank — feed it up before you go away.",
+    "**Your points go in your bank. You feed your pet from the bank** — 3 points a meal. Bank as much as you like.",
+    "The bowl empties 3 points a day (1 a day on approved leave). Going away? Feed it up before you go.",
+    "**Don’t overfeed it.** Feed it when the bowl already has more than 3 meals and it’s bloated and sick for the day — that meal is wasted.",
     "It starts small and grows up after a week. Feeding it doesn’t cost more as it grows.",
-    "**Empty for 2 days and it dies.** A new one costs 15 points. Points you earn while it’s dead go towards it." ] },
+    "**Empty bowl for 2 days and it dies** — even if you’ve got points in the bank. A new one costs 15 points from your bank." ] },
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",
     "**Every claim job is logged** — who did it and when.",
