@@ -13,7 +13,6 @@ export const SPECIES = [
   { id: "bird", name: "Bird", baby: "Chick" },
 ];
 export const DRAIN = 3, DRAIN_LAZY = 5, LAZY_DAYS = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 14, ADULT_AT = 28, STARTER = 6;
-export const BUMP_ODDS = 14;   // no live pet: a 1-in-14 chance each day of being bumped up the washing ladder (not shown to the kids)
 
 // ---------- points ----------
 const JOB_POINTS = { wash: 3, away: 3 };
@@ -219,16 +218,28 @@ export const graveSprite = (px = 4) => {
 };
 
 // Same answer on every phone for the same kid and day: a fixed hash, not Math.random.
-const roll = (str) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % BUMP_ODDS; };
+const roll = (str, n) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % n; };
 
-// Is this kid bumped up the washing ladder today? Only once they've been without a live pet for more than 2 days
-// (time to earn the points for a new one).
+// Is this kid bumped up the washing ladder today?
+// Once they lose their pet (or start without one), the app picks ONE hidden day somewhere 1–4 weeks later.
+// After that bump, it picks the next one 1–4 weeks on, and so on, until they have a live pet again.
+// Picked from a fixed hash of the kid and the day they lost it, so it's the same on every phone.
+export const BUMP_MIN = 7, BUMP_MAX = 28;
+export const bumpDays = (kid, noPetFrom, upto) => {
+  const out = []; let d = noPetFrom;
+  for (let n = 0; n < 60; n++) {
+    d = addDays(d, BUMP_MIN + roll(`${kid}|${noPetFrom}|${n}`, BUMP_MAX - BUMP_MIN + 1));
+    if (d > upto) break;
+    out.push(d);
+  }
+  return out;
+};
 export const petBump = (ev, kid, day) => {
   if (!KIDS.includes(kid)) return false;
   const p = petState(ev, kid, day);
   if (p.stage === "alive") return false;
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
   const noPetFrom = p.stage === "dead" ? addDays(p.diedOn, 1) : reset ? reset.date : null;   // first day with no live pet
-  if (noPetFrom && day <= addDays(noPetFrom, 2)) return false;   // days 1–3 without a pet: no bumps
-  return roll(`${kid}|${day}`) === 0;
+  if (!noPetFrom) return false;
+  return bumpDays(kid, noPetFrom, day).includes(day);
 };

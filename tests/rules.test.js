@@ -301,23 +301,21 @@ test("something else: Mum or Dad award 1–5 points; counts as a claim job", () 
   assert.equal(R.imbalance(fl).flagged, true);
 });
 
-test("no live pet: bumped to the top of washing about 1 day in 14, same on every phone, after a day's grace", () => {
+test("no live pet: one hidden bump day 1–4 weeks after losing it, then every 1–4 weeks; same on every phone", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "cat", date: "2026-12-01" })];
-  // Holly's pet starves (dies end of 12-03). Emma and Ben never picked one.
-  let bumps = { Holly: 0, Emma: 0, Ben: 0 }, days = 0;
-  for (let i = 0; i < 1400; i++) {
-    const day = R.addDays("2026-12-04", i);
-    for (const k of ["Holly", "Emma", "Ben"]) if (P.petBump(ev, k, day)) bumps[k]++;
-    days++;
-  }
-  for (const k of ["Emma", "Ben"]) assert.ok(bumps[k] > 60 && bumps[k] < 150, `${k} ${bumps[k]}`);   // ~100 expected
-  for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) assert.equal(P.petBump(ev, "Holly", d), false);   // first 3 days without a pet
-  for (const d of ["2026-12-01", "2026-12-02", "2026-12-03"]) { assert.equal(P.petBump(ev, "Emma", d), false); assert.equal(P.petBump(ev, "Ben", d), false); }
+  // Holly's pet starves (dies end of 12-03, so no pet from 12-04). Emma and Ben never picked one (no pet from 12-01).
+  const days = (k, from, n) => Array.from({ length: n }, (_, i) => R.addDays(from, i)).filter((d) => P.petBump(ev, k, d));
+  const holly = days("Holly", "2026-12-04", 400);
+  assert.ok(holly.length >= 400 / 28 - 1 && holly.length <= 400 / 7 + 1, `${holly.length}`);
+  const gap0 = Math.round((Date.parse(holly[0]) - Date.parse("2026-12-04")) / 864e5);
+  assert.ok(gap0 >= 7 && gap0 <= 28, `first bump ${gap0} days in`);
+  for (let i = 1; i < holly.length; i++) { const g = Math.round((Date.parse(holly[i]) - Date.parse(holly[i - 1])) / 864e5); assert.ok(g >= 7 && g <= 28, `gap ${g}`); }
+  assert.deepEqual(days("Emma", "2026-12-01", 200), days("Emma", "2026-12-01", 200));   // stable
   // a live pet means no bumps
   const live = [reset1(), ...["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "dog", date: "2026-12-01" }))];
-  assert.equal(R.bumpedOn(live, "2026-12-02").length, 0);
+  assert.equal(R.bumpedOn(live, "2026-12-20").length, 0);
   // a bumped kid washes first that day
-  let bday = null; for (let i = 1; i < 200 && !bday; i++) { const d = R.addDays("2026-12-01", i); if (P.petBump(ev, "Ben", d) && !P.petBump(ev, "Emma", d) && !P.petBump(ev, "Holly", d)) bday = d; }
+  const bday = days("Ben", "2026-12-01", 200).find((d) => !P.petBump(ev, "Emma", d) && !P.petBump(ev, "Holly", d));
   assert.ok(bday);
   assert.equal(R.assignment(ev, bday).wash, "Ben");
 });
