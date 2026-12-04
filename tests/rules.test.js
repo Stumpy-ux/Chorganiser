@@ -320,6 +320,20 @@ test("no live pet: one hidden bump day 1–4 weeks after losing it, then every 1
   assert.equal(R.assignment(ev, bday).wash, "Ben");
 });
 
+test("loads: the next load slotted last night keeps its people after midnight (unless they're on leave)", () => {
+  const d1 = "2026-12-04", d2 = "2026-12-05";
+  const pets = ["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "cat", date: d1 }));
+  const a1 = R.assignment([reset1(), ...pets], d1);
+  const ev = [reset1(), ...pets,
+    E({ type: "signoff", kid: a1.wash, job: "wash", date: d1 }),
+    E({ type: "signoff", kid: a1.away, job: "away", date: d1 })];
+  const slotted = R.assignment(ev, d1);                 // the next load, slotted last night
+  assert.deepEqual(R.assignment(ev, d2), slotted);    // unchanged in the morning
+  // if the slotted washer is on leave today, that slot is worked out again
+  const lv = E({ type: "leave", kid: slotted.wash, from: d2, fromTime: "00:00", to: d2, toTime: "23:59" });
+  assert.notEqual(R.assignment([...ev, lv], d2).wash, slotted.wash);
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];

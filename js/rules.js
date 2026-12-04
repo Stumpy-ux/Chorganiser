@@ -115,9 +115,11 @@ export const dishState = (ev, day) => {
     const busy = new Set(pending().map((l) => l.putter));
     const home = (job) => ladder(before, job).filter((k) => !onLeave(ev, k, d));
     const pick = (list, avoid) => list.find((k) => !avoid.has(k)) || list[0] || null;
-    // A load is locked to its people for the day it started; on a new day an untouched load is worked out again
-    // (so leave starting today is respected).
-    const lock = cur.lockDay === d ? cur.lock || {} : {};
+    // A load keeps the people it was locked to when it started — overnight too. Only someone on leave today
+    // is let go (their slot is worked out again), so a load slotted last night is still theirs this morning.
+    const lock = Object.fromEntries(Object.entries(cur.lock || {}).filter(([, k]) => k && !onLeave(ev, k, d)));
+    // A no-pet bump on a new day still beats a washer slotted on an earlier day.
+    if (cur.lockDay !== d && bumpedOn(ev, d).some((k) => !onLeave(ev, k, d))) delete lock[WASH];
     // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
     const bumped = bumpedOn(ev, d).filter((k) => !onLeave(ev, k, d) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
     const washOrder = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
@@ -142,7 +144,18 @@ export const dishState = (ev, day) => {
       cur.lock = { [WASH]: next.washer, [AWAY]: next.putter }; cur.lockDay = d;
     } else if (isDone(e, AWAY)) {
       const mine = pending().find((l) => l.putter === e.kid);
-      if (mine) mine.awayEv = e;
+      if (mine) {
+        mine.awayEv = e;
+        // They were "busy" when the next load was slotted. Once every earlier put-away is done and nobody's touched
+        // the next load yet today, slot it again with everyone free — so the slots you see at bedtime are right,
+        // and they then hold overnight.
+        const d = e.date || day;
+        if (cur.lock && cur.lockDay === d && !cur.awayEv && !Object.keys(cur.fixed).length && !pending().length) {
+          cur.lock = null;
+          const n = resolve(e.ts + 0.001, d);
+          cur.lock = { [WASH]: n.washer, [AWAY]: n.putter }; cur.lockDay = d;
+        }
+      }
       else if ([e.kid, null].includes(resolve(e.ts, e.date || day).putter) || !pending().length) { cur.awayEv = e; cur.fixed[AWAY] = e.kid; }
       else pending()[0].awayEv = e;
     } else if (e.type === "cooked" || e.type === "helped") {
