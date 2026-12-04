@@ -18,7 +18,7 @@ export const DRAIN = 3, DRAIN_LAZY = 5, LAZY_DAYS = 3, DRAIN_LEAVE = 1, DIES_AFT
 const JOB_POINTS = { wash: 3, away: 3 };
 const CHORE_POINTS = { toilet: 4, bathroom: 5, floors: 4, vacuum: 3 };
 const CLAIM_POINTS = { kitchen_bin: 1, recycling: 1, towels_sort: 2, oven_trays: 2, laundry_load: 2, bins_monday: 2, dishes_wash: 3, dishes_away: 3 };
-const NO_WEAR = new Set(["bins_monday", "dishes_wash", "dishes_away"]); // weekly job and Mum/Dad's dishes loads don't wear off
+const NO_WEAR = new Set(["bins_monday", "dishes_wash", "dishes_away", "laundry_load"]); // weekly job, Mum/Dad's dishes loads and laundry loads (a constant job) don't wear off
 const WEAR_DAYS = 3;
 const claimLabel = (id) => (CLAIM_JOBS.find((c) => c.id === id) || {}).name || id;
 const CHORE_LABEL = { toilet: "the toilet", bathroom: "the bathroom", floors: "the floors", vacuum: "the vacuuming" };

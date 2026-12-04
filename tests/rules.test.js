@@ -255,6 +255,8 @@ test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a we
   const oven = (date) => E({ type: "claim_done", kid: "Emma", job: "oven_trays", date });
   const ev2 = [reset1(), oven("2026-12-01"), oven("2026-12-01"), oven("2026-12-02"), oven("2026-12-06")];
   assert.deepEqual(P.awards(ev2, "Emma").map((a) => a.pts), [2, 1, 1, 2]);
+  const ld = (date) => E({ type: "claim_done", kid: "Emma", job: "laundry_load", date });
+  assert.deepEqual(P.awards([reset1(), ld("2026-12-01"), ld("2026-12-01"), ld("2026-12-02")], "Emma").map((a) => a.pts), [2, 2, 2]);
   const ev3 = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" })];
   for (let d = 1; d <= 8; d++) { const date = `2026-12-0${d}`; ev3.push(E({ type: "signoff", kid: "Ben", job: "wash", date }), feed("Ben", date)); }
   assert.equal(P.petState(ev3, "Ben", "2026-12-08").grown, true);
