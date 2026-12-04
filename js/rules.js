@@ -2,7 +2,8 @@
 // Every action in the app is saved as an event. Nothing else is stored,
 // so the ladder, who's up, and the log are all worked out from the record.
 
-import { KIDS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, RECYCLING_MONDAY, FLAG_WINDOW, FLAG_SHARE } from "./config.js";
+import { KIDS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, RECYCLING_MONDAY, FLAG_WINDOW, FLAG_SHARE, PET_ON } from "./config.js";
+import { petBump } from "./pet.js";   // used at call time only (pet.js imports from here too)
 
 // ---------- dates (local, YYYY-MM-DD) ----------
 export const dateKey = (d = new Date()) => {
@@ -117,7 +118,10 @@ export const dishState = (ev, day) => {
     // A load is locked to its people for the day it started; on a new day an untouched load is worked out again
     // (so leave starting today is respected).
     const lock = cur.lockDay === d ? cur.lock || {} : {};
-    const washer = cur.fixed[WASH] || lock[WASH] || pick(home(WASH), busy);
+    // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
+    const bumped = bumpedOn(ev, d).filter((k) => !onLeave(ev, k, d) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
+    const washOrder = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
+    const washer = cur.fixed[WASH] || lock[WASH] || pick(washOrder, busy);
     // Put-away for this load: next free person on the ladder. If everyone else is busy putting away
     // an earlier load, it waits for whoever frees up first (null). One kid home alone does both.
     const awayHome = home(AWAY);
@@ -350,4 +354,13 @@ export const logGroups = (ev, today, days = 21) => {
     g.rows.push(e);
   }
   return groups.sort((a, b) => b.date.localeCompare(a.date));
+};
+
+// Kids bumped up the washing ladder today for having no live pet (see pet.js).
+const bumpMemo = new WeakMap();
+export const bumpedOn = (ev, day) => {
+  if (!PET_ON) return [];
+  let m = bumpMemo.get(ev); if (!m) { m = new Map(); bumpMemo.set(ev, m); }
+  if (!m.has(day)) m.set(day, KIDS.filter((k) => petBump(ev, k, day)));
+  return m.get(day);
 };

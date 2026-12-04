@@ -118,7 +118,8 @@ function roleView(s) {
   }
   const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
   return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
-    ${label}<div class="desc">${esc(s.job.desc)}</div>${statusLine(s)}${actions}</div>`;
+    ${label}<div class="desc">${esc(s.job.desc)}</div>${s.job.id === "wash" && s.label === "This load" && R.bumpedOn(S.events, today()).includes(s.kid) && s.state === "todo"
+      ? `<div class="status alarm">Bumped up — no pet</div>` : ""}${statusLine(s)}${actions}</div>`;
 }
 
 // Dishes work in loads: one washer + one put-away per load, as many loads as needed.
@@ -307,7 +308,7 @@ function petPageView() {
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
     <section class="card"><h2 class="h">Everyone’s pets</h2><div class="pets">${others.map((o) => `<div class="panel pet small">
       <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>
-      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points.</p></section>
+      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;
 }

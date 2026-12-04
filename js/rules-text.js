@@ -60,7 +60,7 @@ export const RULES = [
     "Everyone has a pet — you pick a cat, dog, gremlin or bird. **It’s only fed by your own jobs** once they’re signed off. Nobody else’s jobs touch it.",
     "**Points:** washing 3, drying & putting away 3, cooking 3, helping 2, toilet 4, bathroom 5, floors 4, vacuuming 3, bins out 2. Claim jobs: kitchen bin 1, recycling 1, towels & laundry sort 2, oven trays 2, laundry load 2.",
     "**Claim jobs wear off:** do the same one again within 3 days and it’s worth half, then 1. A different job pays full points. **Laundry loads don’t wear off** — they never stop.",
-    "Points only feed the pet. They never change the ladder.",
+    "**Keep your pet alive.** No live pet and you can be bumped to the top of the washing ladder — at random, whatever your turn.",
     "**Your points go in your bank. You feed your pet from the bank** — 3 points a meal. Bank as much as you like.",
     "The bowl empties 3 points a day (1 a day on approved leave). Going away? Feed it up before you go.",
     "**Only doing the standard jobs?** No claim job in 3 days and the bowl empties 5 a day instead of 3. One claim job puts it back to normal.",

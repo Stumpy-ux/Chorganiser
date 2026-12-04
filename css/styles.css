@@ -153,7 +153,7 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; }
 .food span.full { background: var(--green); }
 .food span.meal { margin-left: 6px; }
 .food { flex-wrap: nowrap; }
-.status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--cream); font-weight: 800; }
+.status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--bordo); font-weight: 800; }
 .claim-grid { display: grid; gap: 12px; }
 .pet-news { display: grid; gap: 6px; margin-top: 10px; }
 .panel.free { margin-top: 12px; }

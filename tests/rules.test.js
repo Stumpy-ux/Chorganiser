@@ -258,9 +258,10 @@ test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a we
   const ld = (date) => E({ type: "claim_done", kid: "Emma", job: "laundry_load", date });
   assert.deepEqual(P.awards([reset1(), ld("2026-12-01"), ld("2026-12-01"), ld("2026-12-02")], "Emma").map((a) => a.pts), [2, 2, 2]);
   const ev3 = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" })];
-  for (let d = 1; d <= 8; d++) { const date = `2026-12-0${d}`; ev3.push(E({ type: "signoff", kid: "Ben", job: "wash", date }), feed("Ben", date)); }
-  assert.equal(P.petState(ev3, "Ben", "2026-12-08").grown, true);
-  assert.equal(P.petState(ev3, "Ben", "2026-12-08").kindName, "Cat");
+  for (let d = 1; d <= 29; d++) { const date = R.addDays("2026-12-01", d - 1); ev3.push(E({ type: "signoff", kid: "Ben", job: "wash", date }), feed("Ben", date)); }
+  assert.equal(P.petState(ev3, "Ben", "2026-12-14").kindName, "Kitten");
+  assert.equal(P.petState(ev3, "Ben", "2026-12-15").kindName, "Young cat");
+  assert.equal(P.petState(ev3, "Ben", "2026-12-29").kindName, "Cat");
 });
 
 test("pet: no claim job in 3 days and it eats 5 a day; one claim job puts it back to 3", () => {
@@ -298,6 +299,27 @@ test("something else: Mum or Dad award 1–5 points; counts as a claim job", () 
     E({ type: "free_done", kid: "Holly", text: "z", pts: 1, date: "2026-12-01" }),
     E({ type: "claim_done", kid: "Emma", job: "oven_trays", date: "2026-12-01" })];
   assert.equal(R.imbalance(fl).flagged, true);
+});
+
+test("no live pet: bumped to the top of washing about 1 day in 14, same on every phone, after a day's grace", () => {
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "cat", date: "2026-12-01" })];
+  // Holly's pet starves (dies end of 12-03). Emma and Ben never picked one.
+  let bumps = { Holly: 0, Emma: 0, Ben: 0 }, days = 0;
+  for (let i = 0; i < 1400; i++) {
+    const day = R.addDays("2026-12-02", i);
+    for (const k of ["Holly", "Emma", "Ben"]) if (P.petBump(ev, k, day)) bumps[k]++;
+    days++;
+  }
+  for (const k of ["Emma", "Ben"]) assert.ok(bumps[k] > 60 && bumps[k] < 150, `${k} ${bumps[k]}`);   // ~100 expected
+  assert.equal(P.petBump(ev, "Holly", "2026-12-04"), false);         // grace: first day dead
+  assert.equal(P.petBump(ev, "Emma", "2026-12-01"), false);          // grace: start day
+  // a live pet means no bumps
+  const live = [reset1(), ...["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "dog", date: "2026-12-01" }))];
+  assert.equal(R.bumpedOn(live, "2026-12-02").length, 0);
+  // a bumped kid washes first that day
+  let bday = null; for (let i = 1; i < 200 && !bday; i++) { const d = R.addDays("2026-12-01", i); if (P.petBump(ev, "Ben", d) && !P.petBump(ev, "Emma", d) && !P.petBump(ev, "Holly", d)) bday = d; }
+  assert.ok(bday);
+  assert.equal(R.assignment(ev, bday).wash, "Ben");
 });
 
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
