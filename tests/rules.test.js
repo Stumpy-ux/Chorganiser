@@ -306,13 +306,13 @@ test("no live pet: bumped to the top of washing about 1 day in 14, same on every
   // Holly's pet starves (dies end of 12-03). Emma and Ben never picked one.
   let bumps = { Holly: 0, Emma: 0, Ben: 0 }, days = 0;
   for (let i = 0; i < 1400; i++) {
-    const day = R.addDays("2026-12-02", i);
+    const day = R.addDays("2026-12-04", i);
     for (const k of ["Holly", "Emma", "Ben"]) if (P.petBump(ev, k, day)) bumps[k]++;
     days++;
   }
   for (const k of ["Emma", "Ben"]) assert.ok(bumps[k] > 60 && bumps[k] < 150, `${k} ${bumps[k]}`);   // ~100 expected
-  assert.equal(P.petBump(ev, "Holly", "2026-12-04"), false);         // grace: first day dead
-  assert.equal(P.petBump(ev, "Emma", "2026-12-01"), false);          // grace: start day
+  for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) assert.equal(P.petBump(ev, "Holly", d), false);   // first 3 days without a pet
+  for (const d of ["2026-12-01", "2026-12-02", "2026-12-03"]) { assert.equal(P.petBump(ev, "Emma", d), false); assert.equal(P.petBump(ev, "Ben", d), false); }
   // a live pet means no bumps
   const live = [reset1(), ...["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "dog", date: "2026-12-01" }))];
   assert.equal(R.bumpedOn(live, "2026-12-02").length, 0);

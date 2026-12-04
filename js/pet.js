@@ -221,13 +221,14 @@ export const graveSprite = (px = 4) => {
 // Same answer on every phone for the same kid and day: a fixed hash, not Math.random.
 const roll = (str) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % BUMP_ODDS; };
 
-// Is this kid bumped up the washing ladder today? Only if they have no live pet, after a day's grace.
+// Is this kid bumped up the washing ladder today? Only once they've been without a live pet for more than 2 days
+// (time to earn the points for a new one).
 export const petBump = (ev, kid, day) => {
   if (!KIDS.includes(kid)) return false;
   const p = petState(ev, kid, day);
   if (p.stage === "alive") return false;
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
-  const graceFrom = p.stage === "dead" ? addDays(p.diedOn, 1) : reset ? reset.date : null;   // the day it's first dead / the day things started
-  if (graceFrom && day <= graceFrom) return false;
+  const noPetFrom = p.stage === "dead" ? addDays(p.diedOn, 1) : reset ? reset.date : null;   // first day with no live pet
+  if (noPetFrom && day <= addDays(noPetFrom, 2)) return false;   // days 1–3 without a pet: no bumps
   return roll(`${kid}|${day}`) === 0;
 };
