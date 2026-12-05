@@ -2,7 +2,7 @@
 import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
-import { petState, petLine, petSprite, graveSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL, BOWL } from "./pet.js";
+import { petState, petLine, petSprite, graveSprite, bowlSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL, BOWL } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -253,12 +253,15 @@ const seenKey = () => `chorganiser:petseen:${S.me}`;
 const petSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
 const owner = (p) => (p.who === S.me ? "You" : p.who);
 // Bowl: one slot per point (holds 12). Grouped in threes, one meal each.
-const foodBar = (p) => `<div class="food" aria-label="Bowl: ${p.bowl} of ${BOWL} points">${Array.from({ length: BOWL }, (_, i) =>
-  `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}"></span>`).join("")}</div>
-  <small>Bowl: ${p.bowl} point${p.bowl === 1 ? "" : "s"} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
+// Tummy: 12 dots, one per point (Holly's idea). Dots just added by a feed pop in after the bowl empties.
+const justFed = () => S.fedAt && Date.now() - S.fedAt < 4000;
+const foodBar = (p) => `<div class="food" aria-label="Tummy: ${p.bowl} of ${BOWL}">${Array.from({ length: BOWL }, (_, i) =>
+  `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
+  <small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
+const petWithBowl = (p, px) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), justFed()) : ""}</div>`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
-  ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">No room for a meal — feed it now and it’ll be sick.</small>` : ""}`
+  ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">Its tummy’s full — feed it now and it’ll be sick.</small>` : ""}`
   : `<button class="btn outline" disabled>Feed — need ${MEAL} points</button>`;
 // The nag on Today.
 const hungryNote = (p) => !p.hungry ? "" : p.canFeed
@@ -277,9 +280,9 @@ function petBox(ev, day) {
   const news = fresh.length ? `<div class="pet-news">${fresh.slice(-4).map((a) => `<div class="status done">${esc(awardLine(a))}</div>`).join("")}
     <button class="link" data-a="pet-seen" data-ts="${p.lastAwardTs}">Got it</button></div>` : "";
   return `<section class="card pet-card"><h2 class="h">${esc(p.name || (p.stage === "choose" ? "Your pet" : p.kindName))}</h2>
-    <div class="panel pet"><button class="pet-stage plain" data-a="go" data-v="pet">${p.stage === "choose" ? speciesHint() : petSprite(p, 5)}</button>
+    <div class="panel pet"><button class="pet-stage plain" data-a="go" data-v="pet">${p.stage === "choose" ? speciesHint() : petWithBowl(p, 5)}</button>
       <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
-        ${p.stage === "alive" ? `<small>${p.bowl} in the bowl · ${p.bank} in the bank</small>${lazyNote(p)}` : ""}
+        ${p.stage === "alive" ? `<small>Tummy ${p.bowl} of ${BOWL} · ${p.bank} in the bank</small>${lazyNote(p)}` : ""}
         <button class="link" data-a="go" data-v="pet">${p.stage === "choose" ? "Pick your pet" : "See pets"}</button></div></div>
     ${hungryNote(p)}${p.stage === "alive" ? `<div class="btns">${feedBtn(p)}</div>` : ""}${news}</section>`;
 }
@@ -290,7 +293,7 @@ function petPageView() {
   const p = petState(ev, S.me, day);
   let mine;
   if (p.stage === "choose") mine = `<div class="panel"><b>Pick your pet</b><small>It’s fed by your own signed-off jobs. Starts small and grows after a week.</small>${speciesPicker(p)}</div>`;
-  else mine = `<div class="panel pet big"><div class="pet-stage">${petSprite(p, 10)}</div>
+  else mine = `<div class="panel pet big"><div class="pet-stage">${petWithBowl(p, 10)}</div>
       <div class="pet-info"><div class="pet-mood">${esc(p.word)}</div><div>${esc(petLine(p))}</div>
         ${p.stage === "alive" ? foodBar(p) : `<small>Bank: ${p.bank} of ${NEW_PET} points for a new one</small>`}
         ${feedBtn(p)}
@@ -308,7 +311,7 @@ function petPageView() {
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
     <section class="card"><h2 class="h">Everyone’s pets</h2><div class="pets">${others.map((o) => `<div class="panel pet small">
       <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>
-      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. The bowl empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
+      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;
 }
@@ -515,7 +518,11 @@ const actions = {
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },
   "pet-choose": (d) => add({ type: "pet_choose", kid: S.me, species: d.species }),
   "free-ok": (d) => add({ type: "free_done", kid: d.kid, text: d.text, pts: +d.pts, claimId: d.claim }),
-  "pet-feed": () => add({ type: "pet_feed", kid: S.me }),
+  "pet-feed": () => {
+    S.fedFrom = petState(S.events, S.me, today()).bowl; S.fedAt = Date.now();
+    setTimeout(() => render(), 4100);            // settle the bowl once the food's eaten
+    return add({ type: "pet_feed", kid: S.me });
+  },
   "pet-seen": (d) => { try { localStorage.setItem(seenKey(), d.ts); } catch {} },
   "pet-name": () => { S.sheet = { kind: "petname", name: petState(S.events, S.me, today()).name }; },
   pull: async (d) => {

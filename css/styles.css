@@ -152,6 +152,13 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; }
 .food span { display: inline-block; width: 14px; height: 18px; border-radius: 4px; border: 2px solid var(--green); }
 .food span.full { background: var(--green); }
 .food span.meal { margin-left: 6px; }
+.pet-and-bowl { display: flex; align-items: flex-end; gap: 6px; }
+.bowl { display: block; image-rendering: pixelated; }
+.bowl .kibble { opacity: 0; }
+.bowl.feeding .kibble { animation: bowl-fill 3.2s steps(8) forwards; }
+@keyframes bowl-fill { 0% { opacity: 0; transform: translateY(-4px); } 15% { opacity: 1; transform: translateY(0); } 55% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(2px); } }
+.food span.new { animation: dot-in 0.4s steps(2) both; animation-delay: 1.8s; }
+@keyframes dot-in { from { background: transparent; transform: scale(0.4); } to { transform: scale(1); } }
 .food { flex-wrap: nowrap; }
 .status.alarm { background: var(--bordo); color: var(--cream); border: 2px solid var(--bordo); font-weight: 800; }
 .claim-grid { display: grid; gap: 12px; }

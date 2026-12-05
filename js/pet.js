@@ -129,7 +129,7 @@ export const petLine = (p) => {
     case "happy": return `${n} is well fed and smug about it.`;
     case "peckish": return `${n} is getting peckish.`;
     case "grumpy": return `${n} is hungry and not impressed with you.`;
-    case "sick": return `${n} is starving. The bowl’s empty.`;
+    case "sick": return `${n} is starving. Its tummy’s empty.`;
     case "bloated": return `${n} ate too much and feels sick. No more food today.`;
     case "dead": return p.canBuy ? `${n} died. You’ve got enough points for a new one.` : `${n} died. ${p.toBuy} more point${p.toBuy === 1 ? "" : "s"} in the bank and you can get a new one.`;
     default: return "";
@@ -242,4 +242,24 @@ export const petBump = (ev, kid, day) => {
   const noPetFrom = p.stage === "dead" ? addDays(p.diedOn, 1) : reset ? reset.date : null;   // first day with no live pet
   if (!noPetFrom) return false;
   return bumpDays(kid, noPetFrom, day).includes(day);
+};
+
+// The little bowl beside the pet. When you've just fed it, food drops in and then gets eaten (CSS does the motion).
+export const bowlSprite = (px = 4, feeding = false) => {
+  const rows = [
+    "................",
+    "................",
+    "..############..",
+    "..############..",
+    "...##########...",
+    "....########....",
+    ".....######.....",
+    "....########....",
+  ];
+  const cells = [];
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === "#") cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${y < 4 ? "#6C151E" : "#8E2A33"}"/>`); }));
+  const food = [[4, 1], [5, 0], [6, 1], [7, 1], [8, 0], [9, 1], [10, 1], [11, 1], [5, 1], [8, 1], [3, 1], [12, 1], [6, 0], [10, 0]]
+    .map(([x, y]) => `<rect x="${x}" y="${y + 1}" width="1" height="1" fill="#C98A1B"/>`).join("");
+  const w = 16 * px, h = 8 * px;
+  return `<svg class="bowl${feeding ? " feeding" : ""}" viewBox="0 0 16 8" width="${w}" height="${h}" shape-rendering="crispEdges" aria-label="Food bowl"><g class="kibble">${food}</g>${cells.join("")}</svg>`;
 };
