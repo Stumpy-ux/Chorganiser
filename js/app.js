@@ -437,6 +437,7 @@ function describe(e) {
     case "leave_request": return [e.kid, `Asked for leave ${spanTxt(e)}`];
     case "extra_dishes": return [e.kid, "Did an extra load of dishes"];
     case "leave_decline": return [e.kid, `Leave request declined by ${e.by}`];
+    case "ladder_reset": return [e.by, `Reshuffled the ladders — ${e.start?.wash} washing first, ${e.start?.away} putting away first`];
     case "reset": return [e.by, `Started fresh — ${e.start?.wash} washing first, ${e.start?.away} putting away first`];
     default: return [e.by, e.type];
   }
@@ -488,9 +489,21 @@ function sheetView() {
   } else if (sh.kind === "account") {
     inner = `<h2 class="h">Signed in as ${esc(S.me)}</h2><small>Version ${VERSION}</small><button class="btn primary" style="background:var(--cream);color:var(--green)" data-a="signout">Sign out</button>
       ${isParent() ? `<b>Reset a PIN</b><div class="chips">${[...KIDS, ...PARENTS].map((n) => `<button class="chip" style="border-color:var(--cream);color:var(--cream)" data-a="reset-pin" data-v="${n}">${n}</button>`).join("")}</div>
+      <b>Reshuffle the ladders</b><small>Puts both dishes ladders back to even, with who you pick at the top. Log, pets, points and leave all stay.</small>
+      <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="ladder-open">Reshuffle ladders…</button>
+      ${R.lastLadderReset(S.events)?.type === "ladder_reset" ? `<button class="link" style="color:var(--cream)" data-a="undo" data-id="${R.lastLadderReset(S.events).id}">Undo the last reshuffle</button>` : ""}
       <b>Start fresh</b><small>Clears the ladders, log, picks, claims and leave, and starts again from a clean slate.</small>
       <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="reset-open">Start fresh…</button>
       ${R.lastReset(S.events) ? `<button class="link" style="color:var(--cream)" data-a="undo" data-id="${R.lastReset(S.events).id}">Undo the last Start fresh (brings the old record back)</button>` : ""}` : ""}`;
+  } else if (sh.kind === "ladder") {
+    const pick = (job) => `<div class="chips">${KIDS.map((k) =>
+      `<label class="chip" style="border-color:var(--cream);color:var(--cream)"><input type="radio" name="${job}" value="${k}" required style="width:auto;margin-right:6px">${k}</label>`).join("")}</div>`;
+    inner = `<h2 class="h">Reshuffle the ladders</h2><form data-f="ladder" style="display:grid;gap:12px">
+      <small>Everyone goes back to even on both ladders. The rest follow in order after who you pick. Loads already washed keep their put-away person. You can undo this from the menu.</small>
+      <b>Who washes next?</b>${pick("wash")}
+      <b>Who puts away next?</b>${pick("away")}
+      <small>Pick a different person for each, so the two ladders stay out of step.</small>
+      <button class="btn primary" style="background:var(--cream);color:var(--green)">Reshuffle</button></form>`;
   } else if (sh.kind === "reset") {
     const pick = (job) => `<div class="chips">${KIDS.map((k) =>
       `<label class="chip" style="border-color:var(--cream);color:var(--cream)"><input type="radio" name="${job}" value="${k}" required style="width:auto;margin-right:6px">${k}</label>`).join("")}</div>`;
@@ -550,6 +563,7 @@ const actions = {
   "wk-done": (d) => add({ type: "weekend_done", pickId: d.pick, kid: d.kid, chore: d.chore, weekend: R.weekendKey(today()) }),
   "leave-new": () => { S.sheet = { kind: "leave" }; },
   "reset-open": () => { S.sheet = { kind: "reset" }; },
+  "ladder-open": () => { S.sheet = { kind: "ladder" }; },
   extra: (d) => add({ type: "extra_dishes", kid: d.kid }),
   "done-claim": (d) => add({ type: "done_claim", kid: S.me, job: d.job }),
   "wk-claim": (d) => add({ type: "weekend_claim", kid: S.me, pickId: d.pick, chore: d.chore, weekend: R.weekendKey(today()) }),
@@ -597,6 +611,11 @@ document.addEventListener("submit", async (ev) => {
     if (String(data.confirm).trim().toUpperCase() !== "RESET") { alert("Type RESET to confirm."); return; }
     if (data.wash === data.away) { alert("Pick different people to go first on washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
     await add({ type: "reset", start: { wash: data.wash, away: data.away } });
+    S.sheet = null; S.screen = "today";
+  }
+  if (f.dataset.f === "ladder") {
+    if (data.wash === data.away) { alert("Pick different people for washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
+    await add({ type: "ladder_reset", start: { wash: data.wash, away: data.away } });
     S.sheet = null; S.screen = "today";
   }
   if (f.dataset.f === "free") {

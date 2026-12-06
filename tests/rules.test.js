@@ -549,6 +549,31 @@ test("90 reliable days: even split and no doubles", () => {
   assert.deepEqual(Object.values(done), [60, 60, 60]);
 });
 
+test("reshuffle evens both ladders with the picked kids on top, and keeps the rest of the record", () => {
+  const day = "2026-12-06";
+  const ev = [
+    E({ type: "signoff", kid: "Emma", job: "wash", date: day }), E({ type: "signoff", kid: "Ben", job: "wash", date: day }),
+    E({ type: "signoff", kid: "Emma", job: "away", date: day }), E({ type: "signoff", kid: "Ben", job: "away", date: day }),
+    E({ type: "pet_choose", kid: "Holly", species: "cat", date: day }),
+  ];
+  assert.equal(R.ladder(ev, "wash")[0], "Holly");
+  assert.equal(R.ladder(ev, "away")[0], "Holly");
+  ev.push(E({ type: "ladder_reset", start: { wash: "Ben", away: "Emma" }, date: day }));
+  assert.deepEqual(R.ladder(ev, "wash"), ["Ben", "Holly", "Emma"]);
+  assert.deepEqual(R.ladder(ev, "away"), ["Emma", "Ben", "Holly"]);
+  assert.equal(R.live(ev).length, ev.length);   // nothing hidden
+  ev.push(E({ type: "signoff", kid: "Ben", job: "wash", date: day }));
+  assert.equal(R.ladder(ev, "wash").at(-1), "Ben");
+});
+
+test("undoing a reshuffle brings the old ladder back", () => {
+  const day = "2026-12-06";
+  const ev = [E({ type: "signoff", kid: "Emma", job: "wash", date: day }), E({ type: "signoff", kid: "Ben", job: "wash", date: day })];
+  const r = E({ type: "ladder_reset", start: { wash: "Ben", away: "Emma" }, date: day });
+  ev.push(r, E({ type: "undo", target: r.id }));
+  assert.equal(R.ladder(R.live(ev), "wash")[0], "Holly");
+});
+
 let fail = 0;
 for (const [n, fn] of tests) {
   try { fn(); console.log("ok   ", n); } catch (e) { fail++; console.log("FAIL ", n, "\n     ", e.message); }

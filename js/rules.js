@@ -25,6 +25,8 @@ export const live = (events) => {
 };
 
 export const lastReset = (ev) => ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop() || null;
+// Reshuffle ladders: like Start fresh, but for the two dishes ladders only. Log, pets, points, leave all stay.
+export const lastLadderReset = (ev) => ev.filter((e) => e.type === "reset" || e.type === "ladder_reset").sort((a, b) => a.ts - b.ts).pop() || null;
 
 // ---------- leave ----------
 // Leave runs from a date + time to a date + time (e.g. 6 pm Sunday to 10 am Wednesday).
@@ -59,9 +61,9 @@ export const leaveList = (ev, fromDay) =>
 
 // ---------- ladder ----------
 // Seed order (used only until someone has a record). Offset so the two ladders don't start in step.
-// After a Start fresh, Mum or Dad choose who is first on each job; the rest follow in order.
+// After a Start fresh or a Reshuffle, Mum or Dad choose who is first on each job; the rest follow in order.
 const seed = (ev, jobIndex) => {
-  const r = lastReset(ev);
+  const r = lastLadderReset(ev);
   const first = r && r.start && r.start[JOBS[jobIndex].id];
   const offset = first && KIDS.includes(first) ? KIDS.indexOf(first) : jobIndex;
   return KIDS.map((_, i) => KIDS[(i + offset) % KIDS.length]);
@@ -77,10 +79,11 @@ const counts = (e, job) =>
 // So someone back from leave stays at the top until they've caught up their turns.
 export const ladder = (ev, jobId, maxTs = Infinity) => {
   const jobIndex = JOBS.findIndex((j) => j.id === jobId);
-  const order = seed(ev, jobIndex);
+  const r = lastLadderReset(ev.filter((e) => e.ts <= maxTs));
+  const order = seed(ev.filter((e) => e.ts <= maxTs), jobIndex);
   const last = {}, n = {};
   for (const e of ev) {
-    if (!e.kid || e.ts > maxTs || !counts(e, jobId)) continue;
+    if (!e.kid || e.ts > maxTs || (r && e.ts < r.ts) || !counts(e, jobId)) continue;   // turns before a reshuffle don't count
     n[e.kid] = (n[e.kid] || 0) + 1;
     if (!last[e.kid] || e.ts > last[e.kid]) last[e.kid] = e.ts;
   }
@@ -353,7 +356,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "extra_dishes"]);
+  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {
