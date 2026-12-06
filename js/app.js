@@ -93,16 +93,14 @@ function roleView(s) {
   let actions = "";
   if (isParent()) {
     if (s.state === "todo" || s.state === "pushed") {
-      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button>
-        <button class="btn outline" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button></div>
+      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button></div>
         <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button>
         ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
     } else if (s.state === "claimed") {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Approve</button>
         <button class="btn outline" data-a="undo" data-id="${s.claimed.id}">Decline</button></div>
-        <div class="links"><button class="link" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I did it</button>
-        <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
+        <div class="links"><button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
       const pf = R.pullForward(S.events, today(), s.job.id, s.kid);
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button>

@@ -109,32 +109,23 @@ export const dishState = (ev, day) => {
   const upto = (ts) => sorted.filter((e) => e.ts < ts);   // strictly before: who held it when this happened
   const pending = () => loads.filter((l) => !l.awayEv);
 
-  // Who held the current load just before time `ts`, on day `d`.
+  // Who has the current load just before time `ts`, on day `d`. A simple ladder:
+  // - Washing: the top of the washing ladder (kids at home).
+  // - Putting away: the top of the putting-away ladder, never the same person as the washer. Anyone who already
+  //   has a put-away still to do has had their go, so the next load goes to the next person down (busy or not);
+  //   once everyone has one, back to the top.
+  // Signing a job off drops you to the bottom of that ladder. Nothing else moves it.
   const resolve = (ts, d) => {
     const before = upto(ts);
-    const busy = new Set(pending().map((l) => l.putter));
     const home = (job) => ladder(before, job).filter((k) => !onLeave(ev, k, d));
-    const pick = (list, avoid) => list.find((k) => !avoid.has(k)) || list[0] || null;
-    // A load keeps the people it was locked to when it started — overnight too. Only someone on leave today
-    // is let go (their slot is worked out again), so a load slotted last night is still theirs this morning.
-    const lock = Object.fromEntries(Object.entries(cur.lock || {}).filter(([, k]) => k && !onLeave(ev, k, d)));
-    // A no-pet bump on a new day still beats a washer slotted on an earlier day.
-    if (cur.lockDay !== d && bumpedOn(ev, d).some((k) => !onLeave(ev, k, d))) delete lock[WASH];
     // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
     const bumped = bumpedOn(ev, d).filter((k) => !onLeave(ev, k, d) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
     const washOrder = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
-    const washer = cur.fixed[WASH] || lock[WASH] || pick(washOrder, busy);
-    // Put-away for this load: next free person on the ladder. If everyone else is busy putting away
-    // an earlier load, it waits for whoever frees up first (null). One kid home alone does both.
-    const awayHome = home(AWAY);
-    const free = awayHome.find((k) => !busy.has(k) && k !== washer && !(cur.excl || []).includes(k));
-    const alone = awayHome.length <= 1;
-    // Put-away goes down the ladder in turn: whoever already has a put-away queued has had their go for now,
-    // so the next load goes to the next person down — busy or not. Once everyone has one queued, back to the top.
-    const queued = (k) => pending().filter((l) => l.putter === k).length;
-    const top = awayHome.filter((k) => k !== washer && !(cur.excl || []).includes(k))
-      .map((k, i) => [k, queued(k), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([k]) => k)[0] || null;
-    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || lock[AWAY] || top || (alone ? awayHome[0] || null : null);
+    const washer = cur.fixed[WASH] || washOrder[0] || null;
+    const held = (k) => pending().filter((l) => l.putter === k).length;
+    const awayOrder = home(AWAY).filter((k) => !(cur.excl || []).includes(k))
+      .map((k, i) => [k, held(k), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([k]) => k);
+    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || awayOrder.find((k) => k !== washer) || awayOrder[0] || null;
     return { washer, putter };
   };
 
@@ -143,10 +134,6 @@ export const dishState = (ev, day) => {
       const h = resolve(e.ts, e.date || day);
       loads.push({ washer: h.washer, putter: h.putter, washEv: e, awayEv: cur.awayEv, start: cur.start, cooked: cur.cookedAway || null });
       cur = { start: e.ts, fixed: {}, awayEv: null };
-      // Lock in who has the new load as soon as it starts, so it doesn't shift while they're doing it.
-      const d = e.date || day;
-      const next = resolve(e.ts + 0.001, d);
-      cur.lock = { [WASH]: next.washer, [AWAY]: next.putter }; cur.lockDay = d;
     } else if (isDone(e, AWAY)) {
       const target = e.load ? pending().find((l) => l.washEv.id === e.load) : null;   // Mum or Dad clearing one particular load
       const mine = target || pending().find((l) => l.putter === e.kid);
@@ -155,18 +142,6 @@ export const dishState = (ev, day) => {
       else if (!mine && waiting) { waiting.putter = e.kid; waiting.awayEv = e; }
       else if (mine) {
         mine.awayEv = e;
-        // First to free up takes a washed load that's been waiting for a put-away person.
-        const w = pending().find((l) => !l.putter);
-        if (w) w.putter = e.kid;
-        // They were "busy" when the next load was slotted. Once every earlier put-away is done and nobody's touched
-        // the next load yet today, slot it again with everyone free — so the slots you see at bedtime are right,
-        // and they then hold overnight.
-        const d = e.date || day;
-        if (cur.lock && cur.lockDay === d && !cur.awayEv && !Object.keys(cur.fixed).length && !pending().length) {
-          cur.lock = null;
-          const n = resolve(e.ts + 0.001, d);
-          cur.lock = { [WASH]: n.washer, [AWAY]: n.putter }; cur.lockDay = d;
-        }
       }
       else if ([e.kid, null].includes(resolve(e.ts, e.date || day).putter) || !pending().length) { cur.awayEv = e; cur.fixed[AWAY] = e.kid; }
       else pending()[0].awayEv = e;
@@ -181,8 +156,8 @@ export const dishState = (ev, day) => {
     } else if (e.type === "reassign") {
       if (e.job === WASH) cur.fixed[WASH] = e.to;
       else if (e.release) {
-        // Put-away let go (its holder was pulled forward to wash): it waits for the next free person.
-        delete cur.fixed[AWAY]; if (cur.lock) delete cur.lock[AWAY];
+        // Put-away let go (its holder was pulled forward to wash): it goes to the next person down.
+        delete cur.fixed[AWAY];
         cur.excl = [...(cur.excl || []), ...(e.exclude || [])];
       } else {
         const p = e.from ? pending().find((l) => l.putter === e.from) : pending()[0];
@@ -193,7 +168,6 @@ export const dishState = (ev, day) => {
       // The cook's turn already counts, so a pushed cook's job goes to whoever's next (today and tomorrow).
       for (const j of [WASH, AWAY]) if (e.job === j && cur.fixed[j] === e.kid) delete cur.fixed[j];
       if (e.job === AWAY) cur.cookedAway = null;
-      if (cur.lock && cur.lock[e.job] === e.kid) delete cur.lock[e.job];
     }
   }
   const now = resolve(Infinity, day);

@@ -445,7 +445,6 @@ test("each job moves up as soon as it's signed off; the other job keeps its pers
   const now = R.assignment(ev, day);
   assert.notEqual(now.wash, first.wash);
   assert.equal(now.away, first.away);     // put-away person unchanged
-  assert.notEqual(now.wash, now.away);    // never shown on both while others are home
 });
 
 test("loads: parent 'I did it' finishes the half but the kid stays top for the next load", () => {
@@ -489,7 +488,6 @@ test("each washed load gets its own putter-away, going down the ladder in turn",
   assert.equal(aways.length, 2);                 // load 1 put-away still to do + load 2 put-away
   assert.equal(aways[0].kid, a1.away);           // load 1 keeps its putter
   assert.notEqual(aways[1].kid, a1.away);        // load 2: next one down — load 1's putter has had their go
-  assert.notEqual(washNow, a1.away);             // the busy putter isn't made to wash either
   ev.push(E({ type: "signoff", kid: a1.away, job: "away", date: day }));
   assert.equal(R.jobStatus(ev, day).filter((x) => x.job.id === "away").length, 1);
 });
