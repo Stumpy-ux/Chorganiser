@@ -129,9 +129,11 @@ export const dishState = (ev, day) => {
     const awayHome = home(AWAY);
     const free = awayHome.find((k) => !busy.has(k) && k !== washer && !(cur.excl || []).includes(k));
     const alone = awayHome.length <= 1;
-    // Put-away: simply the top of the putting-away ladder (not the washer), busy or not. If they're still
-    // putting away an earlier load, this one just queues behind it.
-    const top = awayHome.find((k) => k !== washer && !(cur.excl || []).includes(k)) || null;
+    // Put-away goes down the ladder in turn: whoever already has a put-away queued has had their go for now,
+    // so the next load goes to the next person down — busy or not. Once everyone has one queued, back to the top.
+    const queued = (k) => pending().filter((l) => l.putter === k).length;
+    const top = awayHome.filter((k) => k !== washer && !(cur.excl || []).includes(k))
+      .map((k, i) => [k, queued(k), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([k]) => k)[0] || null;
     const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || lock[AWAY] || top || (alone ? awayHome[0] || null : null);
     return { washer, putter };
   };

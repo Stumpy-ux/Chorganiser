@@ -479,7 +479,7 @@ test("kid says done: waits for approval; approve completes, decline clears", () 
   assert.equal(R.jobStatus(declined, day)[0].state, "todo");
 });
 
-test("each washed load gets its own putter-away; the top of the ladder can queue a second one", () => {
+test("each washed load gets its own putter-away, going down the ladder in turn", () => {
   const day = "2026-12-03";
   const a1 = R.assignment([], day);               // load 1: washer + putter
   const ev = [E({ type: "signoff", kid: a1.wash, job: "wash", date: day })]; // load 1 washed
@@ -488,18 +488,20 @@ test("each washed load gets its own putter-away; the top of the ladder can queue
   const aways = st.filter((x) => x.job.id === "away");
   assert.equal(aways.length, 2);                 // load 1 put-away still to do + load 2 put-away
   assert.equal(aways[0].kid, a1.away);           // load 1 keeps its putter
-  assert.equal(aways[1].kid, R.ladder(ev, "away").find((k) => k !== washNow));   // load 2: top of the put-away ladder, busy or not
+  assert.notEqual(aways[1].kid, a1.away);        // load 2: next one down — load 1's putter has had their go
   assert.notEqual(washNow, a1.away);             // the busy putter isn't made to wash either
   ev.push(E({ type: "signoff", kid: a1.away, job: "away", date: day }));
   assert.equal(R.jobStatus(ev, day).filter((x) => x.job.id === "away").length, 1);
 });
 
-test("third load with everyone busy: the put-away queues with a named person (no orphan loads)", () => {
+test("put-aways go down the ladder in turn, busy or not: the next load goes to the next person down", () => {
   const day = "2026-12-03";
   const ev = [];
-  for (let i = 0; i < 3; i++) { const w = R.assignment(ev, day).wash; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
-  const aways = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
-  assert.ok(aways.every((x) => x.kid), "every put-away has a name");
+  for (let i = 0; i < 4; i++) { const w = R.jobStatus(ev, day)[0].kid; ev.push(E({ type: "parentdid", kid: w, job: "wash", date: day, by: "Dad" })); }
+  // Dad covered the washing each time, so the same kid stays top of washing; the put-aways alternate between the other two
+  const aways = R.jobStatus(ev, day).filter((x) => x.job.id === "away" && x.label !== "This load").map((x) => x.kid);
+  assert.ok(aways.every(Boolean), "every put-away has a name");
+  for (let i = 1; i < aways.length; i++) assert.notEqual(aways[i], aways[i - 1], "never the same person twice in a row");
 });
 
 test("90 reliable days: even split and no doubles", () => {
