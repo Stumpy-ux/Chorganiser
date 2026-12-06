@@ -359,6 +359,21 @@ test("loads Mum or Dad washed: labelled as theirs, and the put-aways go down the
   assert.notEqual(aways[0].kid, aways[1].kid);
 });
 
+test("day back: once their leave ends, they're back in the ladder for the next load (even if the day was ticked off)", () => {
+  const d = "2026-12-06";
+  const lv = E({ type: "leave", kid: "Emma", from: "2026-12-05", fromTime: "09:00", to: d, toTime: "18:00", offEnd: true });
+  const t = (hh) => new Date(`${d}T${hh}:00`).getTime();
+  const ev = [reset1(), lv];
+  // a load washed at 5pm: Emma not yet back, not given its put-away
+  ev.push({ id: "w1", ts: t("17:00"), type: "signoff", kid: R.assignment([reset1(), lv], d).wash, job: "wash", date: d });
+  const st1 = R.jobStatus(ev, d).filter((c) => c.job.id === "away" && c.label !== "This load");
+  assert.ok(st1.every((c) => c.kid !== "Emma"));
+  // a load Dad washed at 7pm: Emma's back, top of putting away, so she gets it
+  ev.push({ id: "w2", ts: t("19:00"), type: "parentdid", kid: "Holly", job: "wash", date: d, by: "Dad" });
+  const st2 = R.jobStatus(ev, d).filter((c) => c.job.id === "away" && c.label !== "This load");
+  assert.equal(st2[st2.length - 1].kid, "Emma", "Emma back in the ladder after 6pm");
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];

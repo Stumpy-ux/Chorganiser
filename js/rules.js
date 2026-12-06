@@ -117,9 +117,15 @@ export const dishState = (ev, day) => {
   // Signing a job off drops you to the bottom of that ladder. Nothing else moves it.
   const resolve = (ts, d, parentWashed = false) => {
     const before = upto(ts);
-    const home = (job) => ladder(before, job).filter((k) => !onLeave(ev, k, d));
+    // On their day back, someone is back in the ladder from the time their leave ends (even if the day was ticked off).
+    const at = Number.isFinite(ts) ? new Date(ts) : new Date();
+    const clockAt = `${dateKey(at)}T${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    const clock = clockAt.slice(0, 10) === d ? clockAt : `${d}T00:00`;   // only "now" on the day itself
+    const backNow = (k) => ev.some((e) => e.type === "leave" && e.kid === k && e.to === d && leaveSpan(e).end <= clock);
+    const away = (k) => onLeave(ev, k, d) && !backNow(k);
+    const home = (job) => ladder(before, job).filter((k) => !away(k));
     // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
-    const bumped = bumpedOn(ev, d).filter((k) => !onLeave(ev, k, d) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
+    const bumped = bumpedOn(ev, d).filter((k) => !away(k) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
     const washOrder = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
     const washer = cur.fixed[WASH] || washOrder[0] || null;
     const held = (k) => pending().filter((l) => l.putter === k).length;
