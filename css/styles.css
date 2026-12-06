@@ -251,3 +251,5 @@ small.warn { color: var(--bordo); font-weight: 700; }
 /* Panels in a row stretch to the tallest one: keep their content at the top so pills never stretch into circles. */
 .panel { align-content: start; }
 .chips { align-items: flex-start; align-content: flex-start; }
+
+.feed-wait { flex: 1; font-weight: 700; color: inherit; opacity: 1; }

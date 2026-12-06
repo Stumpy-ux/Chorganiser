@@ -266,7 +266,7 @@ const petWithBowl = (p, px) => `<div class="pet-and-bowl">${petSprite(p, px)}${p
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
   ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">Its tummy’s full — feed it now and it’ll be sick.</small>` : ""}`
-  : `<button class="btn outline" disabled>Feed — need ${MEAL} points</button>`;
+  : `<p class="note feed-wait">Not enough to feed yet — a meal is ${MEAL} points, you’ve got ${p.bank}. Sign off a job to earn more.</p>`;
 // The nag on Today.
 const hungryNote = (p) => !p.hungry ? "" : p.canFeed
   ? `<div class="status info">Your pet’s hungry — feed it.</div>`
