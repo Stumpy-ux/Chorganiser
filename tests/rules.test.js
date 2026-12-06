@@ -374,6 +374,16 @@ test("day back: once their leave ends, they're back in the ladder for the next l
   assert.equal(st2[st2.length - 1].kid, "Emma", "Emma back in the ladder after 6pm");
 });
 
+test("a load is labelled with who was actually signed off for the washing, and they're not given its put-away", () => {
+  const day = "2026-12-06";
+  const expected = R.assignment([reset1()], day).wash;
+  const actual = ["Holly", "Emma", "Ben"].find((k) => k !== expected);
+  const ev = [reset1(), E({ type: "signoff", kid: actual, job: "wash", date: day })];
+  const load = R.jobStatus(ev, day).find((c) => c.job.id === "away" && c.label !== "This load");
+  assert.equal(load.washedBy, actual);
+  assert.notEqual(load.kid, actual);
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];
