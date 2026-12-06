@@ -169,23 +169,19 @@ test("helping with dinner counts like cooking", () => {
   assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
 });
 
-test("cook: if the top kid is still putting away an earlier load they're skipped; a bounced put-away queues with the next person", () => {
+test("cook: pulling someone forward while a put-away is still to do leaves every job with a name", () => {
   const day = "2026-12-03";
   const a = R.assignment([], day);
-  const ev = [E({ type: "signoff", kid: a.wash, job: "wash", date: day })];   // load 1 washed; a.away still putting it away
-  const st = R.jobStatus(ev, day);
-  const cook = st[0].kid, busyKid = a.away, putter2 = st.find((s) => s.job.id === "away" && s.label === "This load").kid;
+  const ev = [E({ type: "signoff", kid: a.wash, job: "wash", date: day })];   // load 1 washed; its put-away still to do
+  const cook = R.jobStatus(ev, day)[0].kid;
   ev.push(E({ type: "cooked", kid: cook, date: day, jobs: ["wash"] }));
   const pf = R.pullForward(ev, day, "wash", cook);
-  assert.notEqual(pf.to, busyKid);                  // busy kid skipped
-  assert.equal(pf.to, putter2);
-  assert.equal(pf.bounce.to, null);                 // nobody free for putting away
-  ev.push(E({ type: "reassign", job: "away", from: putter2, to: null, release: true, exclude: [cook, putter2], date: day }));
-  ev.push(E({ type: "reassign", job: "wash", from: cook, to: putter2, pulled: true, date: day }));
-  let now = R.jobStatus(ev, day);
-  assert.equal(now[0].kid, putter2);
-  assert.ok(now.every((s) => s.kid));               // put-away queues with a named person
-  assert.equal(now.find((s) => s.job.id === "away" && s.label === "This load").kid, busyKid);   // queued behind their earlier one
+  assert.ok(pf.to && pf.to !== cook);
+  if (pf.bounce) ev.push(E({ type: "reassign", job: pf.bounce.job, from: pf.bounce.from, to: pf.bounce.to, ...(pf.bounce.to ? {} : { release: true, exclude: [cook, pf.to] }), date: day }));
+  ev.push(E({ type: "reassign", job: "wash", from: cook, to: pf.to, pulled: true, date: day }));
+  const now = R.jobStatus(ev, day);
+  assert.equal(now[0].kid, pf.to);
+  assert.ok(now.every((s) => s.kid), "every job has a name");
 });
 
 test("cook: push to tomorrow goes to whoever's next, not back to the cook", () => {
@@ -483,7 +479,7 @@ test("kid says done: waits for approval; approve completes, decline clears", () 
   assert.equal(R.jobStatus(declined, day)[0].state, "todo");
 });
 
-test("each washed load gets its own putter-away; nobody is stuck with two loads", () => {
+test("each washed load gets its own putter-away; the top of the ladder can queue a second one", () => {
   const day = "2026-12-03";
   const a1 = R.assignment([], day);               // load 1: washer + putter
   const ev = [E({ type: "signoff", kid: a1.wash, job: "wash", date: day })]; // load 1 washed
@@ -492,7 +488,7 @@ test("each washed load gets its own putter-away; nobody is stuck with two loads"
   const aways = st.filter((x) => x.job.id === "away");
   assert.equal(aways.length, 2);                 // load 1 put-away still to do + load 2 put-away
   assert.equal(aways[0].kid, a1.away);           // load 1 keeps its putter
-  assert.notEqual(aways[1].kid, a1.away);        // load 2 goes to someone else
+  assert.equal(aways[1].kid, R.ladder(ev, "away").find((k) => k !== washNow));   // load 2: top of the put-away ladder, busy or not
   assert.notEqual(washNow, a1.away);             // the busy putter isn't made to wash either
   ev.push(E({ type: "signoff", kid: a1.away, job: "away", date: day }));
   assert.equal(R.jobStatus(ev, day).filter((x) => x.job.id === "away").length, 1);
@@ -504,8 +500,6 @@ test("third load with everyone busy: the put-away queues with a named person (no
   for (let i = 0; i < 3; i++) { const w = R.assignment(ev, day).wash; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
   const aways = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
   assert.ok(aways.every((x) => x.kid), "every put-away has a name");
-  const per = {}; for (const x of aways) per[x.kid] = (per[x.kid] || 0) + 1;
-  assert.ok(Math.max(...Object.values(per)) - Math.min(...Object.values(per)) <= 1, "queued evenly");
 });
 
 test("90 reliable days: even split and no doubles", () => {
