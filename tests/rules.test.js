@@ -334,6 +334,31 @@ test("loads: the next load slotted last night keeps its people after midnight (u
   assert.notEqual(R.assignment([...ev, lv], d2).wash, slotted.wash);
 });
 
+test("one kid away, two loads washed while both others are busy: the waiting put-away shows 'next free', then goes to whoever frees up", () => {
+  const day = "2026-12-06";
+  const ev = [reset1(), ...["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "cat", date: "2026-12-01" })),
+    E({ type: "leave", kid: "Emma", from: "2026-12-05", fromTime: "09:00", to: "2026-12-06", toTime: "20:00" })];
+  for (let i = 0; i < 3; i++) { const w = R.jobStatus(ev, day)[0].kid; assert.ok(w, "someone washing"); ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
+  const st = R.jobStatus(ev, day);
+  assert.ok(st.every((c) => c.kid || c.waitingFree), "no card without a person unless it's waiting for someone free");
+  const holder = st.find((c) => c.job.id === "away" && c.kid);
+  ev.push(E({ type: "signoff", kid: holder.kid, job: "away", date: day }));
+  const after = R.jobStatus(ev, day).filter((c) => c.job.id === "away" && c.label !== "This load");
+  assert.ok(after.every((c) => c.kid), "the waiting load got the person who freed up");
+});
+
+test("Mum or Dad can clear a waiting put-away; it isn't anyone's turn", () => {
+  const day = "2026-12-06";
+  const ev = [reset1(), E({ type: "leave", kid: "Emma", from: "2026-12-05", fromTime: "09:00", to: "2026-12-06", toTime: "20:00" })];
+  for (let i = 0; i < 4; i++) { const w = R.jobStatus(ev, day)[0].kid; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
+  const waiting = R.jobStatus(ev, day).filter((c) => c.waitingFree && c.load);
+  assert.ok(waiting.length >= 1);
+  const before = R.ladder(ev, "away");
+  for (const w of waiting) ev.push(E({ type: "parentdid", kid: null, job: "away", load: w.load, date: day, by: "Dad" }));
+  assert.equal(R.jobStatus(ev, day).filter((c) => c.waitingFree && c.load).length, 0);
+  assert.deepEqual(R.ladder(ev, "away"), before);
+});
+
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];

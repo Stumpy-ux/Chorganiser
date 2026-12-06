@@ -86,7 +86,8 @@ function statusLine(s) {
 
 function roleView(s) {
   if (s.waitingFree) return `<div class="panel"><div class="who"><span class="name">Next free person</span><span class="tag">${esc(s.job.name)}</span></div>
-    <div class="desc">Everyone’s busy putting away an earlier load. Whoever finishes first takes this one.</div></div>`;
+    <div class="desc">${s.washedBy ? `Load washed by ${esc(s.washedBy)}${s.loadDate && s.loadDate !== today() ? ` (${esc(s.loadDate.slice(5).split("-").reverse().join("/"))})` : ""}. ` : ""}Everyone’s busy putting away an earlier load. Whoever finishes first takes this one.</div>
+    ${isParent() && s.load ? `<div class="btns"><button class="btn outline" data-a="clear-load" data-load="${s.load}">Done — clear it</button></div>` : ""}</div>`;
   if (!s.kid) return `<div class="panel"><div class="who"><span class="name">Nobody home</span><span class="tag">${esc(s.job.name)}</span></div>
     <div class="desc">Everyone’s on leave — Mum or Dad.</div></div>`;
   let actions = "";
@@ -127,10 +128,13 @@ function dishesView(ev, day) {
   const st = R.jobStatus(ev, day);
   const finished = R.loadsToday(ev, day);
   const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
-    const who = e.type === "signoff" ? e.kid : `${e.by} (for ${e.kid})`;
+    const who = e.type === "signoff" ? e.kid : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
     return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
+  const waiting = st.filter((s) => s.waitingFree && s.load);
+  const clearAll = isParent() && waiting.length > 1
+    ? `<div class="btns"><button class="btn outline" data-a="clear-all-loads" data-loads="${waiting.map((s) => s.load).join(",")}">Clear all ${waiting.length} waiting put-aways</button></div>` : "";
   return `<p class="note">Each load has its own washer and its own putter-away. Once the washing is signed off, the next load starts with the next people on the ladder.</p>
-    ${st.map(roleView).join("")}${doneList}`;
+    ${clearAll}${st.map(roleView).join("")}${doneList}`;
 }
 
 function extraView(ev, day) {
@@ -420,7 +424,7 @@ function leaveView() {
 function describe(e) {
   switch (e.type) {
     case "signoff": return [e.kid, `${jobName(e.job)} — signed off by ${e.by}`];
-    case "parentdid": return [e.by, `${jobName(e.job)} — ${e.kid}’s turn, they stay next`];
+    case "parentdid": return [e.by, e.kid ? `${jobName(e.job)} — ${e.kid}’s turn, they stay next` : `Cleared a waiting put-away`];
     case "cooked": return [e.kid, "Cooked dinner"];
     case "helped": return [e.kid, "Helped out"];
     case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
@@ -513,6 +517,9 @@ const actions = {
   "signin-back": () => { S.signin = null; S.msg = ""; },
   signoff: (d) => add({ type: "signoff", kid: d.kid, job: d.job }),
   parentdid: (d) => add({ type: "parentdid", kid: d.kid, job: d.job }),
+  // Mum or Dad clear a washed load that's been waiting for a put-away person (doesn't count as anyone's turn).
+  "clear-load": (d) => add({ type: "parentdid", kid: null, job: "away", load: d.load }),
+  "clear-all-loads": async (d) => { for (const id of d.loads.split(",")) await add({ type: "parentdid", kid: null, job: "away", load: id }); },
   push: (d) => add({ type: "push", kid: d.kid, job: d.job }),
   reassign: (d) => { S.sheet = { kind: "reassign", job: d.job, from: d.kid || null }; },
   "reassign-to": (d) => { const from = S.sheet && S.sheet.from; S.sheet = null; return add({ type: "reassign", job: d.job, to: d.kid, ...(from ? { from } : {}) }); },

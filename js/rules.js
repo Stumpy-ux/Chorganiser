@@ -143,9 +143,16 @@ export const dishState = (ev, day) => {
       const next = resolve(e.ts + 0.001, d);
       cur.lock = { [WASH]: next.washer, [AWAY]: next.putter }; cur.lockDay = d;
     } else if (isDone(e, AWAY)) {
-      const mine = pending().find((l) => l.putter === e.kid);
-      if (mine) {
+      const target = e.load ? pending().find((l) => l.washEv.id === e.load) : null;   // Mum or Dad clearing one particular load
+      const mine = target || pending().find((l) => l.putter === e.kid);
+      const waiting = pending().find((l) => !l.putter);   // a washed load whose put-away was waiting for someone free
+      if (target) target.awayEv = e;
+      else if (!mine && waiting) { waiting.putter = e.kid; waiting.awayEv = e; }
+      else if (mine) {
         mine.awayEv = e;
+        // First to free up takes a washed load that's been waiting for a put-away person.
+        const w = pending().find((l) => !l.putter);
+        if (w) w.putter = e.kid;
         // They were "busy" when the next load was slotted. Once every earlier put-away is done and nobody's touched
         // the next load yet today, slot it again with everyone free — so the slots you see at bedtime are right,
         // and they then hold overnight.
@@ -205,6 +212,7 @@ export const jobStatus = (ev, day) => {
   const lastAway = (kid) => (latest(ev.filter((e) => isDone(e, AWAY) && e.kid === kid)) || { ts: -Infinity }).ts;
   const out = [card(WASH, now.washer, cur.start, { label: "This load" })];
   for (const l of loads.filter((x) => !x.awayEv)) {
+    if (!l.putter) { out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, loadDate: l.washEv.date }); continue; }
     out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer }));
   }
   if (!cur.awayEv) {
