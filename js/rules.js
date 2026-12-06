@@ -129,7 +129,12 @@ export const dishState = (ev, day) => {
     const awayHome = home(AWAY);
     const free = awayHome.find((k) => !busy.has(k) && k !== washer && !(cur.excl || []).includes(k));
     const alone = awayHome.length <= 1;
-    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || lock[AWAY] || free || (alone ? awayHome[0] || null : null);
+    // Nobody gets left without a name: if everyone's busy, the put-away QUEUES with whoever has the fewest
+    // put-aways waiting (ladder order breaks ties), and they do it when they've finished the one before.
+    const load = (k) => pending().filter((l) => l.putter === k).length;
+    const queued = awayHome.filter((k) => k !== washer && !(cur.excl || []).includes(k)).sort((a, b) => load(a) - load(b))[0]
+      || awayHome.filter((k) => !(cur.excl || []).includes(k)).sort((a, b) => load(a) - load(b))[0] || null;
+    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || lock[AWAY] || free || queued || (alone ? awayHome[0] || null : null);
     return { washer, putter };
   };
 

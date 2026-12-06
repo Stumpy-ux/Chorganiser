@@ -108,7 +108,7 @@ function roleView(s) {
       actions = `<div class="btns"><button class="btn primary" data-a="parentdid" data-job="${s.job.id}" data-kid="${esc(s.kid)}">I covered it</button>
         ${pf.to ? `<button class="btn outline" data-a="pull" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-to="${esc(pf.to)}"
           ${pf.bounce ? `data-bjob="${pf.bounce.job}" data-bfrom="${esc(pf.bounce.from)}" ${pf.bounce.to ? `data-bto="${esc(pf.bounce.to)}"` : ""}` : ""}>Pull ${esc(pf.to)} forward</button>` : ""}</div>
-        ${pf.bounce ? `<small>${esc(pf.to)} moves to ${esc(jobName(s.job.id).toLowerCase())}; ${pf.bounce.to ? `${esc(pf.bounce.to)} takes ${esc(jobName(pf.bounce.job).toLowerCase())}` : `${esc(jobName(pf.bounce.job).toLowerCase())} waits for whoever’s free first`}.</small>` : ""}
+        ${pf.bounce ? `<small>${esc(pf.to)} moves to ${esc(jobName(s.job.id).toLowerCase())}; ${pf.bounce.to ? `${esc(pf.bounce.to)} takes ${esc(jobName(pf.bounce.job).toLowerCase())}` : `${esc(jobName(pf.bounce.job).toLowerCase())} goes to whoever’s next`}.</small>` : ""}
         <div class="links">${s.label === "This load" ? `<button class="link" data-a="push-cook" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     }

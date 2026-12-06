@@ -169,7 +169,7 @@ test("helping with dinner counts like cooking", () => {
   assert.equal(R.jobStatus(ev, day)[0].state, "cooked");
 });
 
-test("cook: if the top kid is still putting away an earlier load they're skipped; a bounced put-away waits for whoever frees up", () => {
+test("cook: if the top kid is still putting away an earlier load they're skipped; a bounced put-away queues with the next person", () => {
   const day = "2026-12-03";
   const a = R.assignment([], day);
   const ev = [E({ type: "signoff", kid: a.wash, job: "wash", date: day })];   // load 1 washed; a.away still putting it away
@@ -184,10 +184,8 @@ test("cook: if the top kid is still putting away an earlier load they're skipped
   ev.push(E({ type: "reassign", job: "wash", from: cook, to: putter2, pulled: true, date: day }));
   let now = R.jobStatus(ev, day);
   assert.equal(now[0].kid, putter2);
-  assert.ok(now.some((s) => s.waitingFree));        // put-away waits
-  ev.push(E({ type: "signoff", kid: busyKid, job: "away", date: day }));        // busy kid finishes load 1
-  now = R.jobStatus(ev, day);
-  assert.equal(now.find((s) => s.job.id === "away").kid, busyKid);             // and takes this load's put-away
+  assert.ok(now.every((s) => s.kid));               // put-away queues with a named person
+  assert.equal(now.find((s) => s.job.id === "away" && s.label === "This load").kid, busyKid);   // queued behind their earlier one
 });
 
 test("cook: push to tomorrow goes to whoever's next, not back to the cook", () => {
@@ -347,16 +345,13 @@ test("one kid away, two loads washed while both others are busy: the waiting put
   assert.ok(after.every((c) => c.kid), "the waiting load got the person who freed up");
 });
 
-test("Mum or Dad can clear a waiting put-away; it isn't anyone's turn", () => {
+test("Emma away, loads washed back to back: every put-away has a name", () => {
   const day = "2026-12-06";
-  const ev = [reset1(), E({ type: "leave", kid: "Emma", from: "2026-12-05", fromTime: "09:00", to: "2026-12-06", toTime: "20:00" })];
-  for (let i = 0; i < 4; i++) { const w = R.jobStatus(ev, day)[0].kid; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
-  const waiting = R.jobStatus(ev, day).filter((c) => c.waitingFree && c.load);
-  assert.ok(waiting.length >= 1);
-  const before = R.ladder(ev, "away");
-  for (const w of waiting) ev.push(E({ type: "parentdid", kid: null, job: "away", load: w.load, date: day, by: "Dad" }));
-  assert.equal(R.jobStatus(ev, day).filter((c) => c.waitingFree && c.load).length, 0);
-  assert.deepEqual(R.ladder(ev, "away"), before);
+  const ev = [reset1(), E({ type: "leave", kid: "Emma", from: "2026-12-05", fromTime: "09:00", to: "2026-12-07", toTime: "20:00" })];
+  for (let i = 0; i < 5; i++) { const w = R.jobStatus(ev, day)[0].kid; ev.push(E({ type: "parentdid", kid: w, job: "wash", date: day, by: "Dad" })); }
+  const st = R.jobStatus(ev, day);
+  assert.ok(st.every((c) => c.kid), "no orphan loads");
+  assert.ok(st.filter((c) => c.job.id === "away").every((c) => c.kid !== "Emma"));
 });
 
 test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
@@ -503,23 +498,16 @@ test("each washed load gets its own putter-away; nobody is stuck with two loads"
   assert.equal(R.jobStatus(ev, day).filter((x) => x.job.id === "away").length, 1);
 });
 
-test("third load with everyone busy waits for whoever frees up first", () => {
+test("third load with everyone busy: the put-away queues with a named person (no orphan loads)", () => {
   const day = "2026-12-03";
   const ev = [];
-  for (let i = 0; i < 2; i++) { const w = R.assignment(ev, day).wash; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
+  for (let i = 0; i < 3; i++) { const w = R.assignment(ev, day).wash; ev.push(E({ type: "signoff", kid: w, job: "wash", date: day })); }
   const aways = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
-  const kids = aways.filter((x) => x.kid).map((x) => x.kid);
-  assert.equal(new Set(kids).size, kids.length, "nobody holds two put-aways");
-  assert.ok(aways.some((x) => x.waitingFree));
-  // first to finish takes the waiting load
-  const first = aways.find((x) => x.kid);
-  ev.push(E({ type: "signoff", kid: first.kid, job: "away", date: day }));
-  const after = R.jobStatus(ev, day).filter((x) => x.job.id === "away");
-  assert.ok(!after.some((x) => x.waitingFree));
-  assert.ok(after.some((x) => x.kid === first.kid && x.label === "This load"));
+  assert.ok(aways.every((x) => x.kid), "every put-away has a name");
+  const per = {}; for (const x of aways) per[x.kid] = (per[x.kid] || 0) + 1;
+  assert.ok(Math.max(...Object.values(per)) - Math.min(...Object.values(per)) <= 1, "queued evenly");
 });
 
-// Long-run check: everyone reliable for 90 days -> even split, no doubles.
 test("90 reliable days: even split and no doubles", () => {
   let ev = []; const done = { Holly: 0, Emma: 0, Ben: 0 }; let doubles = 0;
   let day = "2026-12-01";
