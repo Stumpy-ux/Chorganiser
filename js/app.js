@@ -96,6 +96,7 @@ function roleView(s) {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button></div>
         <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button>
+        ${s.load ? `<button class="link" data-a="clear-load" data-load="${s.load}">Clear</button>` : ""}
         ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
     } else if (s.state === "claimed") {
       actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Approve</button>
@@ -128,9 +129,10 @@ function dishesView(ev, day) {
   const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
     const who = e.type === "signoff" ? e.kid : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
     return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
-  const waiting = st.filter((s) => s.waitingFree && s.load);
-  const clearAll = isParent() && waiting.length > 1
-    ? `<div class="btns"><button class="btn outline" data-a="clear-all-loads" data-loads="${waiting.map((s) => s.load).join(",")}">Clear all ${waiting.length} waiting put-aways</button></div>` : "";
+  const waiting = st.filter((s) => s.load);   // put-aways still to do from loads already washed
+  const clearAll = isParent() && waiting.length > 0
+    ? `<div class="btns"><button class="btn outline" data-a="clear-all-loads" data-loads="${waiting.map((s) => s.load).join(",")}">Clear ${waiting.length === 1 ? "the waiting put-away" : `all ${waiting.length} waiting put-aways`}</button></div>
+       <small>Clearing isn’t anyone’s turn — use it for loads that are already put away or shouldn’t count.</small>` : "";
   return `<p class="note">Each load has its own washer and its own putter-away. Once the washing is signed off, the next load starts with the next people on the ladder.</p>
     ${clearAll}${st.map(roleView).join("")}${doneList}`;
 }

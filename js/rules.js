@@ -200,7 +200,7 @@ export const jobStatus = (ev, day) => {
   const out = [card(WASH, now.washer, cur.start, { label: "This load" })];
   for (const l of loads.filter((x) => !x.awayEv)) {
     if (!l.putter) { out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, loadDate: l.washEv.date }); continue; }
-    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer }));
+    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id }));
   }
   if (!cur.awayEv) {
     if (now.putter) out.push(card(AWAY, now.putter, Math.max(cur.start, lastAway(now.putter)), { label: "This load" }));
