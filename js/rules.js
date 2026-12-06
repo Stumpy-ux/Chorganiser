@@ -115,7 +115,7 @@ export const dishState = (ev, day) => {
   //   has a put-away still to do has had their go, so the next load goes to the next person down (busy or not);
   //   once everyone has one, back to the top.
   // Signing a job off drops you to the bottom of that ladder. Nothing else moves it.
-  const resolve = (ts, d) => {
+  const resolve = (ts, d, parentWashed = false) => {
     const before = upto(ts);
     const home = (job) => ladder(before, job).filter((k) => !onLeave(ev, k, d));
     // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
@@ -125,14 +125,16 @@ export const dishState = (ev, day) => {
     const held = (k) => pending().filter((l) => l.putter === k).length;
     const awayOrder = home(AWAY).filter((k) => !(cur.excl || []).includes(k))
       .map((k, i) => [k, held(k), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([k]) => k);
-    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || awayOrder.find((k) => k !== washer) || awayOrder[0] || null;
+    // (If Mum or Dad did the washing, the kid on the washing card didn't wash it, so they can put it away.)
+    const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || awayOrder.find((k) => parentWashed || k !== washer) || awayOrder[0] || null;
     return { washer, putter };
   };
 
   for (const e of sorted) {
     if (isDone(e, WASH)) {
-      const h = resolve(e.ts, e.date || day);
-      loads.push({ washer: h.washer, putter: h.putter, washEv: e, awayEv: cur.awayEv, start: cur.start, cooked: cur.cookedAway || null });
+      const byParent = e.type === "parentdid";
+      const h = resolve(e.ts, e.date || day, byParent);
+      loads.push({ washer: byParent ? e.by || "Mum or Dad" : h.washer, putter: h.putter, washEv: e, awayEv: cur.awayEv, start: cur.start, cooked: cur.cookedAway || null });
       cur = { start: e.ts, fixed: {}, awayEv: null };
     } else if (isDone(e, AWAY)) {
       const target = e.load ? pending().find((l) => l.washEv.id === e.load) : null;   // Mum or Dad clearing one particular load
