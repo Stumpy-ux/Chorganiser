@@ -44,8 +44,9 @@ export const awards = (ev, who) => {
     else if (e.type === "free_done") { pts = Math.max(1, Math.min(5, +e.pts || 1)); what = e.text; }   // "something else": Mum or Dad set 1–5
     // Points land on the day the job was actually done. (Weekend jobs like "Bins out for Monday" are filed under the
     // coming weekend, so a Monday-morning bins job was waiting till Saturday before its points showed.)
-    const doneOn = dateKey(new Date(e.ts));
-    if (pts) out.push({ e, date: e.date > doneOn ? doneOn : e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
+    const early = e.type === "claim_done" && (CLAIM_JOBS.find((c) => c.id === e.job) || {}).where === "weekend";
+    const doneOn = early ? dateKey(new Date(e.ts)) : e.date;
+    if (pts) out.push({ e, date: doneOn < e.date ? doneOn : e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
   }
   return out;
 };
