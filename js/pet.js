@@ -3,7 +3,7 @@
 // Food bar: jobs add their points, it drains 3 a day (1 a day on approved leave). No cap.
 // Empty for 2 days and it dies. A new one costs 15 points; points earned while it's dead go towards it.
 import { KIDS, PARENTS, CLAIM_JOBS } from "./config.js";
-import { addDays, onLeave } from "./rules.js";
+import { addDays, onLeave, dateKey } from "./rules.js";
 
 export const OWNERS = [...KIDS, ...PARENTS];
 export const SPECIES = [
@@ -42,7 +42,10 @@ export const awards = (ev, who) => {
       what = e.job === "dishes_wash" ? "a load of washing" : e.job === "dishes_away" ? "a load of drying and putting away" : claimLabel(e.job).toLowerCase();
     }
     else if (e.type === "free_done") { pts = Math.max(1, Math.min(5, +e.pts || 1)); what = e.text; }   // "something else": Mum or Dad set 1–5
-    if (pts) out.push({ e, date: e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
+    // Points land on the day the job was actually done. (Weekend jobs like "Bins out for Monday" are filed under the
+    // coming weekend, so a Monday-morning bins job was waiting till Saturday before its points showed.)
+    const doneOn = dateKey(new Date(e.ts));
+    if (pts) out.push({ e, date: e.date > doneOn ? doneOn : e.date, pts, what, worn: e.type === "claim_done" && pts < CLAIM_POINTS[e.job] });
   }
   return out;
 };

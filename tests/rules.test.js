@@ -585,6 +585,12 @@ test("Mum or Dad can set a kid's bank to an exact number; later points add on", 
   assert.ok(P.petState(ev, "Ben", day).bank > 4);
 });
 
+test("a weekend job done early pays its points the day it's done", () => {
+  const monday = new Date(2026, 11, 7, 8, 40).getTime();
+  const ev = [{ id: "c1", ts: monday, type: "claim_done", job: "bins_monday", kid: "Dad", date: "2026-12-12" }];
+  assert.equal(P.awards(ev, "Dad")[0].date, "2026-12-07");
+});
+
 let fail = 0;
 for (const [n, fn] of tests) {
   try { fn(); console.log("ok   ", n); } catch (e) { fail++; console.log("FAIL ", n, "\n     ", e.message); }
