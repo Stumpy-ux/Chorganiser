@@ -266,3 +266,13 @@ small.warn { color: var(--bordo); font-weight: 700; }
   .pets.all .pet-and-bowl { gap: 2px; }
   .pets.all small { font-size: 13px; }
 }
+
+/* Nothing green sits straight on the dark red. On a red card, outline buttons, links and chips are cream;
+   inside a cream panel they stay green. (Green on red is unreadable, colourblind or not.) */
+.card .btn.outline, .card .chip, .sheet .btn.outline, .sheet .chip { color: var(--cream); border-color: var(--cream); }
+.card .chip.on, .sheet .chip.on { background: var(--cream); color: var(--bordo); }
+.card .link, .sheet .link { color: var(--cream); }
+.card .panel .btn.outline, .card .panel .chip, .sheet .panel .btn.outline, .sheet .panel .chip { color: var(--green); border-color: var(--green); }
+.card .panel .chip.on, .sheet .panel .chip.on { background: var(--green); color: var(--cream); }
+.card .panel .link, .sheet .panel .link { color: var(--green); }
+.btn:disabled { opacity: .55; }
