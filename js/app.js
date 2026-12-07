@@ -310,7 +310,8 @@ function petPageView() {
         ${p.stage === "alive" ? foodBar(p) : `<small>Bank: ${p.bank} of ${NEW_PET} points for a new one</small>`}
         ${feedBtn(p)}
         <small>${esc(p.kindName)}${p.stage === "alive" ? ` · ${p.age} day${p.age === 1 ? "" : "s"} old${p.grown ? "" : ` · grows up in ${GROWN_AT - p.age} day${GROWN_AT - p.age === 1 ? "" : "s"}`}` : ""}${p.lives > 1 ? ` · pet no. ${p.lives}` : ""}</small>
-        ${p.stage === "alive" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}</div></div>
+        ${p.stage === "alive" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}
+        ${isParent() ? `<button class="link" data-a="points-open" data-kid="${esc(S.me)}" data-bank="${p.bank}">Change my points</button>` : ""}</div></div>
     ${p.canBuy ? `<div class="panel"><b>Get a new pet — ${NEW_PET} points</b>${speciesPicker(p)}</div>` : ""}`;
   const recent = p.recent.length ? `<div class="panel"><b>Points</b>${p.recent.map((a) => `<div class="row"><div class="grow">${esc(a.what[0].toUpperCase() + a.what.slice(1))}${a.worn ? " <small>(worn off)</small>" : ""}</div><b>+${a.pts}</b></div>`).join("")}</div>` : "";
   const pets = allPets(ev, day);
@@ -507,7 +508,7 @@ function sheetView() {
       <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="reset-open">Start fresh…</button>
       ${R.lastReset(S.events) ? `<button class="link" style="color:var(--cream)" data-a="undo" data-id="${R.lastReset(S.events).id}">Undo the last Start fresh (brings the old record back)</button>` : ""}` : ""}`;
   } else if (sh.kind === "points") {
-    inner = `<h2 class="h">${esc(sh.kid)}’s points</h2><form data-f="points" style="display:grid;gap:12px">
+    inner = `<h2 class="h">${esc(sh.kid === S.me ? "Your" : `${sh.kid}’s`)} points</h2><form data-f="points" style="display:grid;gap:12px">
       <small>${esc(sh.kid)} has ${sh.bank} in the bank now. Put in what it should be. It shows in the log. Get it wrong? Just set it again.</small>
       <label>Points in the bank<input type="number" name="bank" min="0" max="999" inputmode="numeric" value="${sh.bank}" required></label>
       <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
