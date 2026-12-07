@@ -261,15 +261,16 @@ const owner = (p) => (p.who === S.me ? "You" : p.who);
 const justFed = () => S.fedAt && Date.now() - S.fedAt < 4000;
 const foodBar = (p, mine = true) => `<div class="food" aria-label="Tummy: ${p.bowl} of ${BOWL}">${Array.from({ length: BOWL }, (_, i) =>
   `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${mine && justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
-  <small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
+  ${mine ? `<small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>`
+    : `<small>Tummy: ${p.bowl} of ${BOWL}</small><small><b>Bank: ${p.bank} points</b></small>`}${lazyNote(p)}`;
 const petWithBowl = (p, px, mine = true) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}</div>`;
 // Mum and Dad see each pet in full: pet and bowl, tummy dots, bank, and what it eats a day.
 const fullPet = (o) => `<div class="panel pet big">
-    <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petWithBowl(o, 7, false)}</div>
+    <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petWithBowl(o, 5, false)}</div>
     <div class="pet-info"><b>${esc(o.who)}${o.name ? ` — ${esc(o.name)}` : ""}</b>
       <div class="pet-mood">${esc(o.stage === "choose" ? "No pet yet" : o.word)}</div>
       ${o.stage === "alive" ? foodBar(o, false) : o.stage === "choose" ? `<small>Bank: ${o.bank}</small>` : `<small>Bank: ${o.bank} of ${NEW_PET} points for a new one</small>`}
-      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old</small>` : ""}
+      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old · eats ${o.drainNow} a day</small>` : ""}
       <button class="link" data-a="points-open" data-kid="${esc(o.who)}" data-bank="${o.bank}">Change ${esc(o.who)}’s points</button></div></div>`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed

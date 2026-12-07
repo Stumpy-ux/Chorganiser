@@ -2,7 +2,7 @@
 // Edit this file to change names or connect Firebase.
 
 // Shown in the account menu so you can check a phone has the latest version.
-export const VERSION = "1.71";
+export const VERSION = "1.72";
 // Pet on/off switch.
 export const PET_ON = true;
 

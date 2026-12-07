@@ -231,7 +231,8 @@ small.warn { color: var(--bordo); font-weight: 700; }
   /* Weekend chores: every card the same size, whatever state it's in, so nothing jumps when a chore is picked. */
   .two-up.wk { grid-auto-rows: 1fr; }
   /* Rules: a proper grid. Why + Dishes run full width (Dishes splits into its three parts), the rest sit 3 across in even rows. */
-  main.pets-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* Pets: your pet on the left; everyone's pets on the right, 2 x 2, each a short sideways card so it all fits on one screen. */
+  main.pets-page { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
   .pets-page .pets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pick-pet { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   main.rules-page { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
@@ -256,6 +257,12 @@ small.warn { color: var(--bordo); font-weight: 700; }
 .pets.all, .pets-page .pets.all { grid-template-columns: 1fr; }
 @media (min-width: 900px) {
   .pets-page .pets.all { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
-  .pets.all .pet-mood { font-size: 30px; }
-  .pets.all small { font-size: 14px; }
+  .pets.all .pet.big { grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left; align-items: center; gap: 14px; }
+  .pets.all .pet.big .pet-info { justify-items: start; gap: 4px; }
+  .pets.all .pet-mood { font-size: 24px; }
+  .pets.all .food span { width: 9px; height: 13px; border-width: 2px; border-radius: 3px; }
+  .pets.all .food span.meal { margin-left: 4px; }
+  .pets.all .food { gap: 2px; }
+  .pets.all .pet-and-bowl { gap: 2px; }
+  .pets.all small { font-size: 13px; }
 }
