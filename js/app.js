@@ -259,10 +259,17 @@ const owner = (p) => (p.who === S.me ? "You" : p.who);
 // Bowl: one slot per point (holds 12). Grouped in threes, one meal each.
 // Tummy: 12 dots, one per point (Holly's idea). Dots just added by a feed pop in after the bowl empties.
 const justFed = () => S.fedAt && Date.now() - S.fedAt < 4000;
-const foodBar = (p) => `<div class="food" aria-label="Tummy: ${p.bowl} of ${BOWL}">${Array.from({ length: BOWL }, (_, i) =>
-  `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
+const foodBar = (p, mine = true) => `<div class="food" aria-label="Tummy: ${p.bowl} of ${BOWL}">${Array.from({ length: BOWL }, (_, i) =>
+  `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${mine && justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
   <small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>${lazyNote(p)}`;
-const petWithBowl = (p, px) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), justFed()) : ""}</div>`;
+const petWithBowl = (p, px, mine = true) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}</div>`;
+// Mum and Dad see each pet in full: pet and bowl, tummy dots, bank, and what it eats a day.
+const fullPet = (o) => `<div class="panel pet big">
+    <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petWithBowl(o, 6, false)}</div>
+    <div class="pet-info"><b>${esc(o.who)}${o.name ? ` — ${esc(o.name)}` : ""}</b>
+      <div class="pet-mood">${esc(o.stage === "choose" ? "No pet yet" : o.word)}</div>
+      ${o.stage === "alive" ? foodBar(o, false) : o.stage === "choose" ? `<small>Bank: ${o.bank}</small>` : `<small>Bank: ${o.bank} of ${NEW_PET} points for a new one</small>`}
+      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old</small>` : ""}</div></div>`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
   ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">Its tummy’s full — feed it now and it’ll be sick.</small>` : ""}`
@@ -313,8 +320,10 @@ function petPageView() {
     `<div class="grave-plot">${graveSprite(4)}<b>${esc(g.name || `${g.who}’s ${kind(g).toLowerCase()}`)}</b><small>${esc(g.who)}’s ${esc(kind(g).toLowerCase())} · ${g.age} day${g.age === 1 ? "" : "s"} old</small></div>`).join("")}</div></section>` : "";
   return header("Pets", "Fed by your own jobs") + `<main class="pets-page">
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
-    <section class="card"><h2 class="h">Everyone’s pets</h2><div class="pets">${others.map((o) => `<div class="panel pet small">
-      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>
+    <section class="card"><h2 class="h">Everyone’s pets</h2>${isParent()
+      ? `<div class="pets full">${others.map(fullPet).join("")}</div>`
+      : `<div class="pets">${others.map((o) => `<div class="panel pet small">
+      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
       <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;

@@ -253,3 +253,4 @@ small.warn { color: var(--bordo); font-weight: 700; }
 .chips { align-items: flex-start; align-content: flex-start; }
 
 .feed-wait { flex: 1; font-weight: 700; color: inherit; opacity: 1; }
+.pets.full, .pets-page .pets.full { grid-template-columns: 1fr; }
