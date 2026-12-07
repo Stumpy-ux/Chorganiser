@@ -269,7 +269,8 @@ const fullPet = (o) => `<div class="panel pet big">
     <div class="pet-info"><b>${esc(o.who)}${o.name ? ` — ${esc(o.name)}` : ""}</b>
       <div class="pet-mood">${esc(o.stage === "choose" ? "No pet yet" : o.word)}</div>
       ${o.stage === "alive" ? foodBar(o, false) : o.stage === "choose" ? `<small>Bank: ${o.bank}</small>` : `<small>Bank: ${o.bank} of ${NEW_PET} points for a new one</small>`}
-      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old</small>` : ""}</div></div>`;
+      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old</small>` : ""}
+      <button class="link" data-a="points-open" data-kid="${esc(o.who)}" data-bank="${o.bank}">Change ${esc(o.who)}’s points</button></div></div>`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
   ? `<button class="btn primary" data-a="pet-feed">Feed (${MEAL} points)</button>${p.wouldOverfeed ? `<small class="warn">Its tummy’s full — feed it now and it’ll be sick.</small>` : ""}`
@@ -439,6 +440,7 @@ function describe(e) {
     case "push": return [e.by, e.afterCook ? `${e.kid} cooked — pushed the ${jobName(e.job).toLowerCase()} to tomorrow` : `Pushed ${e.kid}’s ${jobName(e.job).toLowerCase()} to tomorrow`];
     case "reassign": return [e.by, e.bounced ? (e.to ? `${e.to} took ${jobName(e.job).toLowerCase()} so ${e.from} could cover` : `${e.from} moved to cover — ${jobName(e.job).toLowerCase()} waits for whoever’s free first`) : e.pulled ? `Pulled ${e.to} forward to cover ${e.from}’s ${jobName(e.job).toLowerCase()}` : `Gave ${jobName(e.job).toLowerCase()} to ${e.to}`];
     case "claim_done": return [e.kid, `${claimName(e.job)} — signed off by ${e.by}`];
+    case "points_set": return [e.kid, `Points set to ${e.bank}${e.was != null ? ` (was ${e.was})` : ""} by ${e.by}`];
     case "free_done": return [e.kid, `${e.text} — ${e.pts} point${e.pts === 1 ? "" : "s"}, signed off by ${e.by}`];
     case "weekend_pick": return [e.kid, `Picked ${choreName(e.chore)}`];
     case "weekend_done": return [e.kid, `${choreName(e.chore)} — signed off by ${e.by}`];
@@ -504,6 +506,11 @@ function sheetView() {
       <b>Start fresh</b><small>Clears the ladders, log, picks, claims and leave, and starts again from a clean slate.</small>
       <button class="btn outline" style="color:var(--cream);border-color:var(--cream)" data-a="reset-open">Start fresh…</button>
       ${R.lastReset(S.events) ? `<button class="link" style="color:var(--cream)" data-a="undo" data-id="${R.lastReset(S.events).id}">Undo the last Start fresh (brings the old record back)</button>` : ""}` : ""}`;
+  } else if (sh.kind === "points") {
+    inner = `<h2 class="h">${esc(sh.kid)}’s points</h2><form data-f="points" style="display:grid;gap:12px">
+      <small>${esc(sh.kid)} has ${sh.bank} in the bank now. Put in what it should be. It shows in the log. Get it wrong? Just set it again.</small>
+      <label>Points in the bank<input type="number" name="bank" min="0" max="999" inputmode="numeric" value="${sh.bank}" required></label>
+      <button class="btn primary" style="background:var(--cream);color:var(--green)">Save</button></form>`;
   } else if (sh.kind === "ladder") {
     const pick = (job) => `<div class="chips">${KIDS.map((k) =>
       `<label class="chip" style="border-color:var(--cream);color:var(--cream)"><input type="radio" name="${job}" value="${k}" required style="width:auto;margin-right:6px">${k}</label>`).join("")}</div>`;
@@ -573,6 +580,7 @@ const actions = {
   "leave-new": () => { S.sheet = { kind: "leave" }; },
   "reset-open": () => { S.sheet = { kind: "reset" }; },
   "ladder-open": () => { S.sheet = { kind: "ladder" }; },
+  "points-open": (d) => { S.sheet = { kind: "points", kid: d.kid, bank: +d.bank || 0 }; },
   extra: (d) => add({ type: "extra_dishes", kid: d.kid }),
   "done-claim": (d) => add({ type: "done_claim", kid: S.me, job: d.job }),
   "wk-claim": (d) => add({ type: "weekend_claim", kid: S.me, pickId: d.pick, chore: d.chore, weekend: R.weekendKey(today()) }),
@@ -621,6 +629,12 @@ document.addEventListener("submit", async (ev) => {
     if (data.wash === data.away) { alert("Pick different people to go first on washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }
     await add({ type: "reset", start: { wash: data.wash, away: data.away } });
     S.sheet = null; S.screen = "today";
+  }
+  if (f.dataset.f === "points" && isParent()) {
+    const n = Math.max(0, Math.min(999, Math.round(+data.bank)));
+    if (!Number.isFinite(n)) { alert("Put in a number."); return; }
+    await add({ type: "points_set", kid: S.sheet.kid, bank: n, was: S.sheet.bank });
+    S.sheet = null;
   }
   if (f.dataset.f === "ladder") {
     if (data.wash === data.away) { alert("Pick different people for washing and putting away — if it's the same person, the two ladders run in step and they'd keep coming up for both."); return; }

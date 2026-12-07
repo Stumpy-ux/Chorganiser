@@ -574,6 +574,17 @@ test("undoing a reshuffle brings the old ladder back", () => {
   assert.equal(R.ladder(R.live(ev), "wash")[0], "Holly");
 });
 
+test("Mum or Dad can set a kid's bank to an exact number; later points add on", () => {
+  const day = "2026-12-07";
+  const ev = [E({ type: "pet_choose", kid: "Ben", species: "cat", date: day })];
+  for (let k = 0; k < 6; k++) ev.push(E({ type: "signoff", kid: "Ben", job: k % 2 ? "away" : "wash", date: day }));
+  assert.ok(P.petState(ev, "Ben", day).bank > 4);
+  ev.push(E({ type: "points_set", kid: "Ben", bank: 4, date: day }));
+  assert.equal(P.petState(ev, "Ben", day).bank, 4);
+  ev.push(E({ type: "signoff", kid: "Ben", job: "wash", date: day }));
+  assert.ok(P.petState(ev, "Ben", day).bank > 4);
+});
+
 let fail = 0;
 for (const [n, fn] of tests) {
   try { fn(); console.log("ok   ", n); } catch (e) { fail++; console.log("FAIL ", n, "\n     ", e.message); }

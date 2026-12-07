@@ -356,7 +356,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes"]);
+  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes", "points_set"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {

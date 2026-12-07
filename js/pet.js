@@ -64,7 +64,7 @@ export const petState = (ev, who, today) => {
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
   const first = reset ? reset.date : ev.map((e) => e.date).filter(Boolean).sort()[0];
   const aw = awards(ev, who);
-  const acts = ev.filter((e) => (e.type === "pet_choose" || e.type === "pet_feed") && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  const acts = ev.filter((e) => (e.type === "pet_choose" || e.type === "pet_feed" || e.type === "points_set") && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
   const names = ev.filter((e) => e.type === "pet_name" && e.kid === who).sort((a, b) => a.ts - b.ts);
   let d = first && first <= today ? first : today;
   let stage = "choose", species = null, born = null, bornTs = 0, bowl = 0, bank = 0, empty = 0, lives = 0, diedOn = null, bloated = null;
@@ -79,6 +79,7 @@ export const petState = (ev, who, today) => {
     for (const t of todays) {
       if (t.a) { bank += t.a.pts; continue; }
       const c = t.c;
+      if (c.type === "points_set") { bank = Math.max(0, c.bank | 0); continue; }   // Mum or Dad set the bank to an exact number
       if (c.type === "pet_choose") {
         const cost = stage === "dead" ? NEW_PET : 0;
         if (stage === "alive" || bank < cost) continue;     // already has one / can't afford
