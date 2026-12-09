@@ -91,8 +91,9 @@ export const petState = (ev, who, today) => {
         bowl = lives === 0 ? STARTER : 0;
         stage = "alive"; species = c.species; born = d; bornTs = c.ts; lives++; empty = 0; diedOn = null; bloated = null;
       } else if (c.type === "pet_feed") {
-        if (stage !== "alive" || bank < MEAL) continue;
-        bank -= MEAL;
+        // A feed that went through stays fed. A later undo can take points off the bank, but never empties the bowl after the fact.
+        if (stage !== "alive") continue;
+        bank = Math.max(0, bank - MEAL);
         if (bowl > FULL) bloated = d;                       // overfed: sick for the day, meal wasted
         else { bowl += MEAL; empty = 0; }
       }

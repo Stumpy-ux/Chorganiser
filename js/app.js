@@ -383,14 +383,15 @@ function weekendView() {
     }
     return `<div class="panel"><div class="row"><div class="grow"><b>${esc(chore.name)}</b><small>${esc(chore.desc)}</small></div></div>${right}${extra}</div>`;
   }).join("");
-  const rec = R.recyclingWeek(wk);
+  const binsWk = R.parseKey(today()).getDay() === 1 ? R.addDays(wk, -7) : wk;   // On a Monday the bins belong to the weekend just gone, not the one coming
+  const rec = R.recyclingWeek(binsWk);
   const bins = CLAIM_JOBS.find((c) => c.id === "bins_monday");
   const binsCard = { ...bins, desc: `${bins.desc}. ${rec === null ? "Check if it’s recycling week." : rec ? "Recycling goes out too." : "Not recycling this week."}` };
   const sat = R.parseKey(wk), sun = R.parseKey(R.addDays(wk, 1));
   return header("Weekend", `${sat.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric" })} – ${sun.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "long" })}`) + `<main class="cols3">
     <div class="col"><section class="card"><h2 class="h">${esc(heading)}</h2><div class="panel"><b>Pick order</b><div>${esc(orderLine)}</div>${restLine}
       <small>First pick rotates every weekend. Once you’ve done a chore, you can’t pick it again until you’ve done all the others.</small></div></section>
-    <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, wk)}</section></div>
+    <section class="card"><h2 class="h">Must be done</h2>${claimRow(ev, binsCard, binsWk)}</section></div>
     <div class="col span2"><section class="card"><h2 class="h">Weekend chores</h2><div class="two-up wk ${isParent() ? "parent" : "kid"}">${chores}</div>
       <p class="note">Leftover chores open up once everyone has picked one. Mum and Dad can take a chore too — when the chores run out, whoever’s left gets the weekend off. Going away? Your weekend chore is due before you leave.</p></section></div>
   </main>`;
