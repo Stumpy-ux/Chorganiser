@@ -285,3 +285,10 @@ small.warn { color: var(--bordo); font-weight: 700; }
 .pet:not(.big) .pet-wrap, .pets.all .pet-wrap { max-width: 170px; }
 .plant { display: block; }
 .plant-chip { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Log: one heading per day, older days collapsed (v1.77) */
+.log-head { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; color: var(--cream); cursor: pointer; text-align: left; font: inherit; }
+.log-head .h { font-size: 26px; flex: 1; }
+.log-head small { color: var(--cream); opacity: .85; }
+.log-arrow { font-size: 22px; line-height: 1; }
+.log-day:has(.panel) .log-head { margin-bottom: 10px; }

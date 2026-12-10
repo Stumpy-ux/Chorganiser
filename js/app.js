@@ -496,12 +496,16 @@ function rulesView() {
 }
 
 function logView() {
-  const day = today();
+  const day = today(), yday = R.addDays(day, -1);
   const groups = R.logGroups(S.events, day);
-  const label = (d) => d === day ? "Today" : d === R.addDays(day, -1) ? "Yesterday" : nice(d, { weekday: "long", day: "numeric", month: "short" });
-  return header("Log", "Who did what") + `<main>${groups.map((g) => `<section class="card"><h2 class="h" style="font-size:26px">${esc(label(g.date))}</h2>
-    <div class="panel">${g.rows.map((e) => { const [who, what] = describe(e);
-      return `<div class="logrow"><div class="grow"><b>${esc(who)}</b><br>${esc(what)}</div><time>${time(e.ts)}</time></div>`; }).join("")}</div></section>`).join("")
+  const label = (d) => d === day ? "Today" : d === yday ? "Yesterday" : nice(d, { weekday: "short", day: "numeric", month: "short" });
+  // Today and yesterday open; older days collapsed. Tap a day to open or close it.
+  const open = (d) => (S.logOpen && d in S.logOpen) ? S.logOpen[d] : d === day || d === yday;
+  return header("Log", "Who did what") + `<main class="log-page">${groups.map((g) => { const o = open(g.date);
+    return `<section class="card log-day"><button class="log-head" data-a="log-toggle" data-d="${g.date}" data-open="${o ? 1 : 0}" aria-expanded="${o}">
+      <span class="h">${esc(label(g.date))}</span><small>${g.rows.length} entr${g.rows.length === 1 ? "y" : "ies"}</small><span class="log-arrow" aria-hidden="true">${o ? "▾" : "▸"}</span></button>
+    ${o ? `<div class="panel">${g.rows.map((e) => { const [who, what] = describe(e);
+      return `<div class="logrow"><div class="grow"><b>${esc(who)}</b><br>${esc(what)}</div><time>${time(e.ts)}</time></div>`; }).join("")}</div>` : ""}</section>`; }).join("")
     || `<section class="card"><h2 class="h">Nothing yet</h2><p class="note">Every job signed off shows up here.</p></section>`}</main>`;
 }
 
@@ -581,6 +585,7 @@ const actions = {
   // A turn covered for someone on leave: counts as their turn (they owe it back), points go to whoever covered.
   cover: (d) => add({ type: "signoff", kid: d.kid, job: d.job, coveredBy: d.by }),
   "plant-buy": (d) => add({ type: "plant_buy", kid: S.me, plant: d.plant }),
+  "log-toggle": (d) => { S.logOpen = { ...(S.logOpen || {}), [d.d]: d.open !== "1" }; },
   parentdid: (d) => add({ type: "parentdid", kid: d.kid, job: d.job }),
   // Mum or Dad clear a washed load that's been waiting for a put-away person (doesn't count as anyone's turn).
   "clear-load": (d) => add({ type: "parentdid", kid: null, job: "away", load: d.load }),
