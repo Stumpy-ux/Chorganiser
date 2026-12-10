@@ -278,6 +278,10 @@ small.warn { color: var(--bordo); font-weight: 700; }
 .btn:disabled { opacity: .55; }
 
 /* Plants beside the pet (v1.75) */
-.plants { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; max-width: 100%; }
+.pet-stage { min-width: 0; max-width: 100%; }
+.pet.big .pet-stage { width: 100%; }
+.pet-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.plants { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 4px; max-width: 100%; }
+.pet:not(.big) .pet-wrap, .pets.all .pet-wrap { max-width: 170px; }
 .plant { display: block; }
 .plant-chip { display: inline-flex; align-items: center; gap: 6px; }

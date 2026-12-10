@@ -278,7 +278,8 @@ const foodBar = (p, mine = true) => `<div class="food" aria-label="Tummy: ${p.bo
   ${mine ? `<small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>`
     : `<small>Tummy: ${p.bowl} of ${BOWL}</small><small><b>Bank: ${p.bank} points</b></small>`}${lazyNote(p)}`;
 const plantsBy = (p, px) => p.stage === "alive" && p.plants.length ? `<div class="plants">${p.plants.map((id) => plantSprite(id, px)).join("")}</div>` : "";
-const petWithBowl = (p, px, mine = true) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}${plantsBy(p, Math.max(2, Math.round(px * 0.6)))}</div>`;
+// Plants go on their own row under the pet and bowl, wrapping, so the box grows to fit them.
+const petWithBowl = (p, px, mine = true) => `<div class="pet-wrap"><div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}</div>${plantsBy(p, Math.max(2, Math.round(px * 0.5)))}</div>`;
 // Plants: only on offer once the pet's full, so you can't favour a plant over feeding it.
 const plantName = (id) => (PLANTS.find((x) => x.id === id) || {}).name || id;
 const plantShop = (p) => {
@@ -352,7 +353,7 @@ function petPageView() {
     <section class="card"><h2 class="h">Everyone’s pets</h2>${isParent()
       ? `<div class="pets all">${others.map(fullPet).join("")}</div>`
       : `<div class="pets">${others.map((o) => `<div class="panel pet small">
-      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : `<div class="pet-and-bowl">${petSprite(o, 4)}${plantsBy(o, 2)}</div>`}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
+      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : `<div class="pet-wrap">${petSprite(o, 4)}${plantsBy(o, 2)}</div>`}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
       <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;
