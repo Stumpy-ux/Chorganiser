@@ -12,6 +12,14 @@ export const SPECIES = [
   { id: "gremlin", name: "Gremlin", baby: "Little gremlin" },
   { id: "bird", name: "Bird", baby: "Chick" },
 ];
+// Plants sit next to your pet. Bought once (only when your pet's full), no upkeep. If it dies they go into storage
+// and come back out with your next pet.
+export const PLANTS = [
+  { id: "chrysanthemum", name: "Chrysanthemum", cost: 2 },
+  { id: "snake", name: "Snake plant", cost: 4 },
+  { id: "orchid", name: "Orchid", cost: 6 },
+  { id: "monstera", name: "Monstera", cost: 10 },
+];
 export const DRAIN = 3, DRAIN_LAZY = 5, LAZY_DAYS = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 14, ADULT_AT = 28, STARTER = 6;
 
 // ---------- points ----------
@@ -28,7 +36,8 @@ const dayGap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Every points award for one person, oldest first: { e, date, pts, what, worn }.
 export const awards = (ev, who) => {
   const out = [];
-  const mine = ev.filter((e) => e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  // A turn covered for someone on leave pays whoever covered it.
+  const mine = ev.filter((e) => (e.type === "signoff" && e.coveredBy ? e.coveredBy : e.kid) === who && e.date).sort((a, b) => a.ts - b.ts);
   for (const e of mine) {
     let pts = 0, what = "";
     if ((e.type === "signoff" || e.type === "parentdid") && JOB_POINTS[e.job]) { pts = JOB_POINTS[e.job]; what = e.job === "wash" ? "the washing" : "the drying and putting away"; }
@@ -68,9 +77,10 @@ export const petState = (ev, who, today) => {
   const reset = ev.filter((e) => e.type === "reset").sort((a, b) => a.ts - b.ts).pop();
   const first = reset ? reset.date : ev.map((e) => e.date).filter(Boolean).sort()[0];
   const aw = awards(ev, who);
-  const acts = ev.filter((e) => (e.type === "pet_choose" || e.type === "pet_feed" || e.type === "points_set") && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
+  const acts = ev.filter((e) => (e.type === "pet_choose" || e.type === "pet_feed" || e.type === "points_set" || e.type === "plant_buy") && e.kid === who && e.date).sort((a, b) => a.ts - b.ts);
   const names = ev.filter((e) => e.type === "pet_name" && e.kid === who).sort((a, b) => a.ts - b.ts);
   let d = first && first <= today ? first : today;
+  const plants = [];
   let stage = "choose", species = null, born = null, bornTs = 0, bowl = 0, bank = 0, empty = 0, lives = 0, diedOn = null, bloated = null;
   const graves = [];
   const claimDays = new Set(aw.filter((a) => a.e.type === "claim_done" || a.e.type === "free_done").map((a) => a.date));
@@ -96,6 +106,12 @@ export const petState = (ev, who, today) => {
         bank = Math.max(0, bank - MEAL);
         if (bowl > FULL) bloated = d;                       // overfed: sick for the day, meal wasted
         else { bowl += MEAL; empty = 0; }
+      } else if (c.type === "plant_buy") {
+        // Only on offer when the pet's full (the app checks that when you buy). Once bought it stays bought.
+        const pl = PLANTS.find((x) => x.id === c.plant);
+        if (stage !== "alive" || !pl) continue;
+        bank = Math.max(0, bank - pl.cost);
+        plants.push(pl.id);
       }
     }
     if (d === today) break;
@@ -121,6 +137,7 @@ export const petState = (ev, who, today) => {
     mood: stage === "alive" ? mood.id : stage, word: stage === "alive" ? mood.word : stage === "dead" ? "Dead" : "No pet yet",
     daysOfFood: Math.floor(bowl / DRAIN), meals: Math.floor(bowl / MEAL), canFeed: stage === "alive" && bank >= MEAL,
     wouldOverfeed: bowl > FULL, hungry: stage === "alive" && bowl < 4,
+    plants, canBuyPlant: stage === "alive" && bowl >= FULL,
     canBuy: stage === "dead" && bank >= NEW_PET, toBuy: Math.max(0, NEW_PET - bank),
     earnedToday: aw.filter((a) => a.date === today), recent: aw.slice(-8).reverse(), lastAwardTs: aw.length ? aw[aw.length - 1].e.ts : 0, allAwards: aw };
 };
@@ -268,4 +285,88 @@ export const bowlSprite = (px = 4, feeding = false) => {
     .map(([x, y]) => `<rect x="${x}" y="${y + 1}" width="1" height="1" fill="#C98A1B"/>`).join("");
   const w = 16 * px, h = 8 * px;
   return `<svg class="bowl${feeding ? " feeding" : ""}" viewBox="0 0 16 8" width="${w}" height="${h}" shape-rendering="crispEdges" aria-label="Food bowl"><g class="kibble">${food}</g>${cells.join("")}</svg>`;
+};
+
+// ---------- plants: 16×16 pixel pot plants, drawn as SVG ----------
+const PLANT_ART = {
+  chrysanthemum: [
+    "................",
+    "......YOY.......",
+    ".....YOOOY......",
+    "....YOOYOOY.....",
+    ".....YOOOY......",
+    "......YOY.......",
+    ".......G........",
+    "..LL...G...LL...",
+    "...LLL.G.LLL....",
+    ".....LLGLL......",
+    ".......G........",
+    "....pPPPPPPp....",
+    ".....PPPPPP.....",
+    ".....PPPPPP.....",
+    "......PPPP......",
+    "................"
+  ],
+  snake: [
+    "................",
+    ".......D........",
+    "....D..DY...D...",
+    "....DY.DY..DY...",
+    "....DY.DY..DY...",
+    "....DYDDYD.DY...",
+    "....DYDDYDDDY...",
+    "....DYDDYDDDY...",
+    ".....DDDYDDY....",
+    ".....DDDDDDD....",
+    ".....DDDDDDD....",
+    "....pPPPPPPPp...",
+    ".....PPPPPPP....",
+    ".....PPPPPPP....",
+    "......PPPPP.....",
+    "................"
+  ],
+  orchid: [
+    "................",
+    "........GG......",
+    ".......G..KW....",
+    "......G..KWWK...",
+    ".....G....KK....",
+    "....KW....G.....",
+    "...KWWK...G.....",
+    "....KK....G.....",
+    "..........G.....",
+    "...LLL...GLLL...",
+    "..LLLLL..LLLLL..",
+    "....pPPPPPPp....",
+    ".....PPPPPP.....",
+    ".....PPPPPP.....",
+    "......PPPP......",
+    "................"
+  ],
+  monstera: [
+    "................",
+    "..LLLL....DDDD..",
+    ".LL.LLL..DD.DDD.",
+    ".LLLL.L..DDD.DD.",
+    ".LL.LLL..DD.DDD.",
+    "..LLLLG..GDDDD..",
+    "....LLG..GDD....",
+    "......G..G......",
+    "..DDD.G..G.LLL..",
+    ".DD.DDGGGGLL.LL.",
+    "..DDDD.GG.LLLL..",
+    "....pPPPPPPp....",
+    ".....PPPPPP.....",
+    ".....PPPPPP.....",
+    "......PPPP......",
+    "................"
+  ],
+};
+const PLANT_COL = { Y: "#E8C547", O: "#D98A1B", G: "#3E7A3F", L: "#5FA052", D: "#2A5C33", K: "#C9558C", W: "#F7E6F0", P: "#A0522D", p: "#7A3E22" };
+export const plantSprite = (id, px = 4) => {
+  const art = PLANT_ART[id]; if (!art) return "";
+  const name = (PLANTS.find((x) => x.id === id) || {}).name || id;
+  const cells = [];
+  art.forEach((r, y) => [...r].forEach((ch, x) => { if (PLANT_COL[ch]) cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${PLANT_COL[ch]}"/>`); }));
+  return `<svg class="plant" viewBox="0 0 16 16" width="${16 * px}" height="${16 * px}" shape-rendering="crispEdges" role="img" aria-label="${name}"><title>${name}</title>${cells.join("")}</svg>`;
 };

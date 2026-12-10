@@ -591,6 +591,86 @@ test("a weekend job done early pays its points the day it's done", () => {
   assert.equal(P.awards(ev, "Dad")[0].date, "2026-12-07");
 });
 
+// ---------- shadow ladder (v1.75) ----------
+const at = (day, hh = 19, mm = 0) => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8), hh, mm).getTime();
+let sts = 0;
+const S_ = (o, day, hh) => ({ id: `s${++sts}`, ts: at(day, hh) + sts, date: day, by: "Dad", ...o });
+const hollyAway = (from, to) => S_({ type: "leave", kid: "Holly", from, fromTime: "00:00", to, toTime: "23:59" }, "2026-12-10", 9);
+const reset = () => S_({ type: "reset", start: { wash: "Holly", away: "Emma" } }, "2026-12-10", 8);
+
+test("on leave (from 11 Dec) you stay on the ladder and your turn shows as on leave", () => {
+  const ev = [reset(), hollyAway("2026-12-12", "2026-12-13")];
+  const s = R.jobStatus(ev, "2026-12-12")[0];
+  assert.equal(s.kid, "Holly"); assert.equal(s.onLeave, true);
+});
+
+test("before 11 Dec, leave still skips you (old days don't change)", () => {
+  const ev = [reset(), S_({ type: "leave", kid: "Holly", from: "2026-12-09", fromTime: "00:00", to: "2026-12-09", toTime: "23:59" }, "2026-12-08", 9)];
+  const s = R.jobStatus(ev, "2026-12-09")[0];
+  assert.notEqual(s.kid, "Holly"); assert.ok(!s.onLeave);
+});
+
+test("a covered turn counts as hers, she owes it, and the points go to whoever covered", () => {
+  const ev = [reset(), hollyAway("2026-12-12", "2026-12-13"), S_({ type: "signoff", kid: "Holly", job: "wash", coveredBy: "Dad" }, "2026-12-12")];
+  assert.equal(R.owedTurns(ev, "Holly"), 1);
+  assert.equal(R.ladder(ev, "wash").at(-1), "Holly");            // the ladder moved on as if she'd done it
+  assert.equal(P.awards(ev, "Dad").length, 1);
+  assert.equal(P.awards(ev, "Holly").length, 0);
+});
+
+test("a kid covering doesn't lose their place on the ladder", () => {
+  const ev = [reset(), hollyAway("2026-12-12", "2026-12-13")];
+  const before = R.ladder(ev, "wash").indexOf("Ben");
+  ev.push(S_({ type: "signoff", kid: "Holly", job: "wash", coveredBy: "Ben" }, "2026-12-12"));
+  assert.ok(R.ladder(ev, "wash").indexOf("Ben") <= before);
+  assert.equal(P.awards(ev, "Ben")[0].pts, 3);
+});
+
+test("back home: brought to the top once a day until paid back; whoever was due gets the night off", () => {
+  const ev = [reset(), hollyAway("2026-12-12", "2026-12-13")];
+  for (const d of ["2026-12-12", "2026-12-13"]) {
+    const s = R.jobStatus(ev, d);
+    for (const c of s) if (c.onLeave) ev.push(S_({ type: "signoff", kid: c.kid, job: c.job.id, coveredBy: "Mum" }, d, 20));
+    for (const c of R.jobStatus(ev, d)) if (c.kid && !c.onLeave) ev.push(S_({ type: "signoff", kid: c.kid, job: c.job.id }, d, 21));
+  }
+  const owed = R.owedTurns(ev, "Holly");
+  assert.ok(owed >= 1);
+  let days = 0;
+  for (let d = "2026-12-14"; R.owedTurns(ev, "Holly") > 0 && days < 30; d = R.addDays(d, 1), days++) {
+    let jobsToday = 0;
+    for (let load = 0; load < 2; load++) {
+      const st = R.jobStatus(ev, d).filter((c) => c.label === "This load" || c.load);
+      for (const c of st) {
+        if (!c.kid) continue;
+        if (c.kid === "Holly") jobsToday++;
+        ev.push(S_({ type: "signoff", kid: c.kid, job: c.job.id, ...(c.payback ? { payback: true, for: c.payback.for } : {}) }, d, 18 + load));
+      }
+    }
+    const paid = ev.filter((e) => e.payback && e.date === d).length;
+    assert.ok(paid <= 1, "never more than one payback a day");
+  }
+  assert.equal(R.owedTurns(ev, "Holly"), 0);
+  assert.equal(days, owed, "one owed turn paid back per day");
+});
+
+test("payback turn counts for whoever was due, not the payer", () => {
+  const ev = [reset(), S_({ type: "signoff", kid: "Holly", job: "wash", payback: true, for: "Ben" }, "2026-12-14")];
+  assert.equal(R.ladder(ev, "wash").at(-1), "Ben");
+});
+
+test("plants: only bought while the pet's full, cost comes off the bank, and they stay", () => {
+  const ev = [{ id: "r", ts: at("2026-12-10", 8), type: "reset", date: "2026-12-10" },
+    { id: "c", ts: at("2026-12-10", 9), type: "pet_choose", kid: "Emma", species: "cat", date: "2026-12-10" },
+    ...[1, 2, 3, 4].map((i) => ({ id: "w" + i, ts: at("2026-12-10", 10 + i), type: "signoff", kid: "Emma", job: "wash", date: "2026-12-10" })),
+    { id: "f", ts: at("2026-12-10", 15), type: "pet_feed", kid: "Emma", date: "2026-12-10" }];
+  let p = P.petState(ev, "Emma", "2026-12-10");
+  assert.equal(p.bowl, 9); assert.equal(p.canBuyPlant, true); assert.equal(p.bank, 9);
+  ev.push({ id: "b", ts: at("2026-12-10", 16), type: "plant_buy", kid: "Emma", plant: "orchid", date: "2026-12-10" });
+  p = P.petState(ev, "Emma", "2026-12-10");
+  assert.deepEqual(p.plants, ["orchid"]); assert.equal(p.bank, 3);
+  assert.equal(P.petState(ev, "Emma", "2026-12-11").canBuyPlant, false);   // tummy's down after a day: feed first
+});
+
 let fail = 0;
 for (const [n, fn] of tests) {
   try { fn(); console.log("ok   ", n); } catch (e) { fail++; console.log("FAIL ", n, "\n     ", e.message); }

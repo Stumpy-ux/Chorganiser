@@ -83,9 +83,10 @@ export const ladder = (ev, jobId, maxTs = Infinity) => {
   const order = seed(ev.filter((e) => e.ts <= maxTs), jobIndex);
   const last = {}, n = {};
   for (const e of ev) {
-    if (!e.kid || e.ts > maxTs || (r && e.ts < r.ts) || !counts(e, jobId)) continue;   // turns before a reshuffle don't count
-    n[e.kid] = (n[e.kid] || 0) + 1;
-    if (!last[e.kid] || e.ts > last[e.kid]) last[e.kid] = e.ts;
+    const who = e.payback ? e.for : e.kid;   // a turn paid back after leave counts for whoever was due it (their night off)
+    if (!who || e.ts > maxTs || (r && e.ts < r.ts) || !counts(e, jobId)) continue;   // turns before a reshuffle don't count
+    n[who] = (n[who] || 0) + 1;
+    if (!last[who] || e.ts > last[who]) last[who] = e.ts;
   }
   return [...order].sort((a, b) => {
     if ((n[a] || 0) !== (n[b] || 0)) return (n[a] || 0) - (n[b] || 0);
@@ -93,6 +94,18 @@ export const ladder = (ev, jobId, maxTs = Infinity) => {
     if (la !== lb) return la - lb;
     return order.indexOf(a) - order.indexOf(b);
   });
+};
+
+// ---------- leave: the shadow ladder ----------
+// From SHADOW_FROM, someone on booked leave stays on the ladder. When it's their turn, whoever covers it
+// (Mum, Dad or another kid) is signed off for them: the turn counts as theirs, so the ladder moves on as if
+// they were home, the person covering gets the points, and they owe one turn.
+// Back home, they're brought to the top once a day until they've paid back every owed turn.
+// Whoever was due that turn gets it off (it counts as theirs).
+export const SHADOW_FROM = "2026-12-11";
+export const owedTurns = (ev, kid, job) => {
+  const mine = (e) => e.type === "signoff" && e.kid === kid && (!job || e.job === job);
+  return Math.max(0, ev.filter((e) => mine(e) && e.coveredBy).length - ev.filter((e) => mine(e) && e.payback).length);
 };
 
 // ---------- dishes ----------
@@ -126,17 +139,28 @@ export const dishState = (ev, day) => {
     const clock = clockAt.slice(0, 10) === d ? clockAt : `${d}T00:00`;   // only "now" on the day itself
     const backNow = (k) => ev.some((e) => e.type === "leave" && e.kid === k && e.to === d && leaveSpan(e).end <= clock);
     const away = (k) => onLeave(ev, k, d) && !backNow(k);
-    const home = (job) => ladder(before, job).filter((k) => !away(k));
+    const shadow = d >= SHADOW_FROM;   // on leave you stay on the ladder, and your turns get covered
+    const home = (job) => ladder(before, job).filter((k) => shadow || !away(k));
+    // Back from leave and owing turns: top of the ladder, once a day (washing first, then putting away).
+    const paidToday = (k) => before.some((e) => e.type === "signoff" && e.payback && e.kid === k && (e.date || day) === d);
+    const owes = (k, job) => !away(k) && !paidToday(k) && owedTurns(before, k, job) > 0;
     // No live pet: a kid can be bumped to the top of washing for the day (until they've washed once that day).
     const bumped = bumpedOn(ev, d).filter((k) => !away(k) && !before.some((e) => isDone(e, WASH) && e.kid === k && (e.date || day) === d));
-    const washOrder = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
+    const natWash = [...bumped, ...home(WASH).filter((k) => !bumped.includes(k))];
+    const payWash = KIDS.filter((k) => owes(k, WASH));
+    const washOrder = [...payWash, ...natWash.filter((k) => !payWash.includes(k))];
     const washer = actualWasher || cur.fixed[WASH] || washOrder[0] || null;
+    const dueFor = (list, payer, not) => list.find((k) => k !== payer && k !== not && !away(k)) || null;   // whoever gets the night off
+    const washPayback = !actualWasher && !cur.fixed[WASH] && payWash.includes(washer) ? { for: dueFor(natWash, washer) } : null;
     const held = (k) => pending().filter((l) => l.putter === k).length;
-    const awayOrder = home(AWAY).filter((k) => !(cur.excl || []).includes(k))
+    const natAway = home(AWAY).filter((k) => !(cur.excl || []).includes(k))
       .map((k, i) => [k, held(k), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([k]) => k);
+    const payAway = KIDS.filter((k) => k !== washer && owes(k, AWAY) && !owes(k, WASH) && !held(k));
+    const awayOrder = [...payAway, ...natAway.filter((k) => !payAway.includes(k))];
     // (If Mum or Dad did the washing, the kid on the washing card didn't wash it, so they can put it away.)
     const putter = cur.awayEv ? cur.awayEv.kid : cur.fixed[AWAY] || awayOrder.find((k) => parentWashed || k !== washer) || awayOrder[0] || null;
-    return { washer, putter };
+    const awayPayback = !cur.awayEv && !cur.fixed[AWAY] && payAway.includes(putter) ? { for: dueFor(natAway, putter, washer) } : null;
+    return { washer, putter, washPayback, awayPayback, awayKids: shadow ? KIDS.filter(away) : [] };
   };
 
   for (const e of sorted) {
@@ -144,7 +168,7 @@ export const dishState = (ev, day) => {
       const byParent = e.type === "parentdid";
       // The load is labelled with who was actually signed off for the washing (not who the ladder expected).
       const h = resolve(e.ts, e.date || day, byParent, byParent ? null : e.kid);
-      loads.push({ washer: byParent ? e.by || "Mum or Dad" : e.kid || h.washer, putter: h.putter, washEv: e, awayEv: cur.awayEv, start: cur.start, cooked: cur.cookedAway || null });
+      loads.push({ washer: byParent ? e.by || "Mum or Dad" : e.coveredBy ? `${e.coveredBy} (for ${e.kid})` : e.kid || h.washer, putter: h.putter, awayPayback: h.awayPayback, washEv: e, awayEv: cur.awayEv, start: cur.start, cooked: cur.cookedAway || null });
       cur = { start: e.ts, fixed: {}, awayEv: null };
     } else if (isDone(e, AWAY)) {
       const target = e.load ? pending().find((l) => l.washEv.id === e.load) : null;   // Mum or Dad clearing one particular load
@@ -201,13 +225,14 @@ export const jobStatus = (ev, day) => {
     return { job: jobOf(jobId), kid, state, cooked, claimed, pushed, ...extra };
   };
   const lastAway = (kid) => (latest(ev.filter((e) => isDone(e, AWAY) && e.kid === kid)) || { ts: -Infinity }).ts;
-  const out = [card(WASH, now.washer, cur.start, { label: "This load" })];
+  const leave = (kid) => ({ onLeave: !!kid && now.awayKids.includes(kid) });
+  const out = [card(WASH, now.washer, cur.start, { label: "This load", payback: now.washPayback, ...leave(now.washer) })];
   for (const l of loads.filter((x) => !x.awayEv)) {
     if (!l.putter) { out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, loadDate: l.washEv.date }); continue; }
-    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id }));
+    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, payback: l.awayPayback, ...leave(l.putter) }));
   }
   if (!cur.awayEv) {
-    if (now.putter) out.push(card(AWAY, now.putter, Math.max(cur.start, lastAway(now.putter)), { label: "This load" }));
+    if (now.putter) out.push(card(AWAY, now.putter, Math.max(cur.start, lastAway(now.putter)), { label: "This load", payback: now.awayPayback, ...leave(now.putter) }));
     else out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: "This load" });
   }
   return out;
@@ -356,7 +381,7 @@ export const recyclingWeek = (wk) => {
 // ---------- log ----------
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
-  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes", "points_set"]);
+  const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes", "points_set", "plant_buy"]);
   const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
   const groups = [];
   for (const e of rows) {

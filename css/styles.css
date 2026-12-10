@@ -276,3 +276,8 @@ small.warn { color: var(--bordo); font-weight: 700; }
 .card .panel .chip.on, .sheet .panel .chip.on { background: var(--green); color: var(--cream); }
 .card .panel .link, .sheet .panel .link { color: var(--green); }
 .btn:disabled { opacity: .55; }
+
+/* Plants beside the pet (v1.75) */
+.plants { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; max-width: 100%; }
+.plant { display: block; }
+.plant-chip { display: inline-flex; align-items: center; gap: 6px; }
