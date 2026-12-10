@@ -41,7 +41,9 @@ export const RULES = [
     "Full days away are off dishes.",
     "**The day you leave and the day you get back are Mum or Dad’s call.** Leave early or get back late and you’re likely off. Leave in the evening and you’re probably still on. They decide when they approve it.",
     "**Weekend chores still count.** If you’re away over a weekend, do your chore before you go.",
-    "When you’re back, you stay at the top until you’ve caught up on the turns you missed. That’s your rule; you agreed to it." ] },
+    "**On leave you stay on the ladder.** When it’s your turn, whoever covers it (Mum, Dad or one of the others) gets the points, and you owe that turn.",
+    "**Back home, you’re brought to the top once a day until you’ve paid back every turn that was covered for you.** One a day, never doubled up. Whoever was due that turn gets the night off. That’s your rule; you agreed to it.",
+    "No loads while you’re away, nothing owed. Going away never gets anyone out of their share." ] },
   { h: "Done means signed off", li: [
     "When you’ve finished, tap **I’ve done it**. Only Mum or Dad can sign it off.",
     "If it wasn’t done properly, they’ll decline it and talk to you. It isn’t logged.",
@@ -66,6 +68,8 @@ export const RULES = [
     "**Only doing the standard jobs?** No claim job in 3 days and its tummy empties 5 a day instead of 3. One claim job puts it back to normal.",
     "**Its tummy holds 12 points.** Each feed drops a meal (3 points) in its bowl and it eats it. Feeding early is fine as long as there’s room. Feed it when there isn’t room for 3 more and it’s bloated and sick for the day — that meal is wasted.",
     "It starts small and grows up after a week. Feeding it doesn’t cost more as it grows.",
+    "**Plants:** once your pet’s happy (tummy 9 or more), you can buy plants to sit next to it — chrysanthemum 2, snake plant 4, orchid 6, monstera 10. As many as you like, no watering. Feeding comes first: no plants while it’s hungry.",
+    "If your pet dies, its plants go into storage and come back out with your next one.",
     "**Empty tummy for 2 days and it dies** — even if you’ve got points in the bank. It goes in the graveyard with a cross, its name and how old it was. A new one costs 15 points from your bank." ] },
   { h: "Claim jobs", li: [
     "Anyone can do these, any time: kitchen bin, recycling, towels and laundry sorting, laundry loads, oven trays.",

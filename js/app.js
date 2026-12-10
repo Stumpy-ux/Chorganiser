@@ -2,7 +2,7 @@
 import { PET_ON, KIDS, PARENTS, JOBS, WEEKEND_CHORES, CLAIM_JOBS, VERSION } from "./config.js";
 import * as R from "./rules.js";
 import { RULES } from "./rules-text.js";
-import { petState, petLine, petSprite, graveSprite, bowlSprite, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL, BOWL } from "./pet.js";
+import { petState, petLine, petSprite, graveSprite, bowlSprite, plantSprite, PLANTS, allPets, awardLine, SPECIES, NEW_PET, GROWN_AT, DRAIN, DRAIN_LAZY, LAZY_DAYS, MEAL, FULL, BOWL } from "./pet.js";
 import { openStore, hashPin } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -91,15 +91,27 @@ function roleView(s) {
   if (!s.kid) return `<div class="panel"><div class="who"><span class="name">Nobody home</span><span class="tag">${esc(s.job.name)}</span></div>
     <div class="desc">Everyone’s on leave — Mum or Dad.</div></div>`;
   let actions = "";
+  // Payback after leave: the sign-off carries who gets the night off.
+  const pb = s.payback ? ` data-payback="1" data-for="${esc(s.payback.for || "")}"` : "";
+  if (s.onLeave) {
+    const covers = [...PARENTS, ...KIDS.filter((k) => k !== s.kid && !R.onLeave(S.events, k, today()))];
+    actions = isParent()
+      ? `<small>Who covered it?</small><div class="chips">${covers.map((w) => `<button class="chip" data-a="cover" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-by="${esc(w)}">${esc(w)}</button>`).join("")}</div>
+        ${s.load ? `<div class="links"><button class="link" data-a="clear-load" data-load="${s.load}">Clear</button></div>` : ""}`
+      : `<small>Covering it? Tell Mum or Dad so they can sign it off to you.</small>`;
+    const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
+    return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}’s turn — on leave</span><span class="tag">${esc(s.job.name)}</span></div>
+      ${label}<div class="desc">${esc(s.job.desc)}</div><div class="status info">Whoever covers it gets the points. ${esc(s.kid)} owes a turn when they’re back.</div>${actions}</div>`;
+  }
   if (isParent()) {
     if (s.state === "todo" || s.state === "pushed") {
-      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Sign off</button></div>
+      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}"${pb}>✓ Sign off</button></div>
         <div class="links">${s.state === "todo" ? `<button class="link" data-a="push" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Push to tomorrow</button>` : ""}
         <button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button>
         ${s.load ? `<button class="link" data-a="clear-load" data-load="${s.load}">Clear</button>` : ""}
         ${s.state === "pushed" ? `<button class="link" data-a="undo" data-id="${s.pushed.id}">Undo push</button>` : ""}</div>`;
     } else if (s.state === "claimed") {
-      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}">✓ Approve</button>
+      actions = `<div class="btns"><button class="btn primary" data-a="signoff" data-job="${s.job.id}" data-kid="${esc(s.kid)}"${pb}>✓ Approve</button>
         <button class="btn outline" data-a="undo" data-id="${s.claimed.id}">Decline</button></div>
         <div class="links"><button class="link" data-a="reassign" data-job="${s.job.id}" data-kid="${esc(s.kid)}">Reassign</button></div>`;
     } else if (s.state === "cooked") {
@@ -119,7 +131,7 @@ function roleView(s) {
   const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
   return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
     ${label}<div class="desc">${esc(s.job.desc)}</div>${s.job.id === "wash" && s.label === "This load" && R.bumpedOn(S.events, today()).includes(s.kid) && s.state === "todo"
-      ? `<div class="status alarm">Bumped up — no pet</div>` : ""}${statusLine(s)}${actions}</div>`;
+      ? `<div class="status alarm">Bumped up — no pet</div>` : ""}${s.payback ? `<div class="status info">Paying back a turn from leave${s.payback.for ? ` — ${esc(s.payback.for)} gets this one off` : ""}</div>` : ""}${statusLine(s)}${actions}</div>`;
 }
 
 // Dishes work in loads: one washer + one put-away per load, as many loads as needed.
@@ -127,7 +139,7 @@ function dishesView(ev, day) {
   const st = R.jobStatus(ev, day);
   const finished = R.loadsToday(ev, day);
   const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
-    const who = e.type === "signoff" ? e.kid : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
+    const who = e.type === "signoff" ? (e.coveredBy ? `${e.coveredBy} (covering ${e.kid})` : e.kid) : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
     return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
   const waiting = st.filter((s) => s.load);   // put-aways still to do from loads already washed
   const clearAll = isParent() && waiting.length > 0
@@ -246,7 +258,9 @@ function ladderView(ev, day) {
     <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, order]) => `<div><div class="h">${esc(j.name)}</div>
       ${order.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}${R.onLeave(ev, k, day) ? " (away)" : ""}</div>`).join("")}</div>`).join("")}
     </div></div>
-    <p class="note">1 is next once today’s jobs are signed off. Fewest turns goes first, so if you’ve been away you stay near the top until you’ve caught up. Miss it and you stay at the top.</p>
+    ${(() => { const owed = KIDS.map((k) => [k, R.owedTurns(ev, k)]).filter(([, n]) => n);
+      return owed.length ? `<div class="panel"><b>Owed from leave</b>${owed.map(([k, n]) => `<div class="row"><div class="grow">${esc(k)}</div><b>${n} turn${n === 1 ? "" : "s"}</b></div>`).join("")}<small>Paid back one a day — brought to the top until it’s cleared.</small></div>` : ""; })()}
+    <p class="note">1 is next once today’s jobs are signed off. Fewest turns goes first. On leave you stay on the ladder — whoever covers your turn gets the points, and you pay it back when you’re home. Miss it and you stay at the top.</p>
   </section>`;
 }
 
@@ -263,7 +277,19 @@ const foodBar = (p, mine = true) => `<div class="food" aria-label="Tummy: ${p.bo
   `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${mine && justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
   ${mine ? `<small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>`
     : `<small>Tummy: ${p.bowl} of ${BOWL}</small><small><b>Bank: ${p.bank} points</b></small>`}${lazyNote(p)}`;
-const petWithBowl = (p, px, mine = true) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}</div>`;
+const plantsBy = (p, px) => p.stage === "alive" && p.plants.length ? `<div class="plants">${p.plants.map((id) => plantSprite(id, px)).join("")}</div>` : "";
+const petWithBowl = (p, px, mine = true) => `<div class="pet-and-bowl">${petSprite(p, px)}${p.stage === "alive" ? bowlSprite(Math.max(2, Math.round(px / 2)), mine && justFed()) : ""}${plantsBy(p, Math.max(2, Math.round(px * 0.6)))}</div>`;
+// Plants: only on offer once the pet's full, so you can't favour a plant over feeding it.
+const plantName = (id) => (PLANTS.find((x) => x.id === id) || {}).name || id;
+const plantShop = (p) => {
+  if (p.stage === "dead" && p.plants.length) return `<div class="panel"><b>Plants in storage</b><small>${esc(p.plants.map(plantName).join(", "))} — they come back out with your next pet.</small></div>`;
+  if (p.stage !== "alive") return "";
+  if (!p.canBuyPlant) return `<div class="panel"><b>Plants</b><small>Fill its tummy first. Plants can only be bought when your pet’s happy (${FULL} or more).</small></div>`;
+  const can = PLANTS.filter((pl) => p.bank >= pl.cost), cant = PLANTS.filter((pl) => p.bank < pl.cost);
+  return `<div class="panel"><b>Plants</b><small>They sit next to your pet. No watering. Buy as many as you like.</small>
+    ${can.length ? `<div class="chips">${can.map((pl) => `<button class="chip plant-chip" data-a="plant-buy" data-plant="${pl.id}">${plantSprite(pl.id, 2)}${esc(pl.name)} · ${pl.cost}</button>`).join("")}</div>` : ""}
+    ${cant.length ? `<small>Not enough points yet: ${esc(cant.map((pl) => `${pl.name} ${pl.cost}`).join(" · "))}</small>` : ""}</div>`;
+};
 // Mum and Dad see each pet in full: pet and bowl, tummy dots, bank, and what it eats a day.
 const fullPet = (o) => `<div class="panel pet big">
     <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petWithBowl(o, 5, false)}</div>
@@ -313,20 +339,20 @@ function petPageView() {
         <small>${esc(p.kindName)}${p.stage === "alive" ? ` · ${p.age} day${p.age === 1 ? "" : "s"} old${p.grown ? "" : ` · grows up in ${GROWN_AT - p.age} day${GROWN_AT - p.age === 1 ? "" : "s"}`}` : ""}${p.lives > 1 ? ` · pet no. ${p.lives}` : ""}</small>
         ${p.stage === "alive" ? `<button class="link" data-a="pet-name">${p.name ? "Rename" : "Name it"}</button>` : ""}
         ${isParent() ? `<button class="link" data-a="points-open" data-kid="${esc(S.me)}" data-bank="${p.bank}">Change my points</button>` : ""}</div></div>
-    ${p.canBuy ? `<div class="panel"><b>Get a new pet — ${NEW_PET} points</b>${speciesPicker(p)}</div>` : ""}`;
+    ${p.canBuy ? `<div class="panel"><b>Get a new pet — ${NEW_PET} points</b>${speciesPicker(p)}</div>` : ""}${plantShop(p)}`;
   const recent = p.recent.length ? `<div class="panel"><b>Points</b>${p.recent.map((a) => `<div class="row"><div class="grow">${esc(a.what[0].toUpperCase() + a.what.slice(1))}${a.worn ? " <small>(worn off)</small>" : ""}</div><b>+${a.pts}</b></div>`).join("")}</div>` : "";
   const pets = allPets(ev, day);
   const others = pets.filter((o) => o.who !== S.me);
   const graves = pets.flatMap((o) => o.graves).sort((a, b) => (a.diedOn < b.diedOn ? 1 : -1));
   const kind = (g) => { const sp = SPECIES.find((x) => x.id === g.species) || { name: "Pet", baby: "Pet" }; return g.grown ? sp.name : sp.baby; };
   const yard = graves.length ? `<section class="card"><h2 class="h">Graveyard</h2><div class="graves">${graves.map((g) =>
-    `<div class="grave-plot">${graveSprite(4)}<b>${esc(g.name || `${g.who}’s ${kind(g).toLowerCase()}`)}</b><small>${esc(g.who)}’s ${esc(kind(g).toLowerCase())} · ${g.age} day${g.age === 1 ? "" : "s"} old</small></div>`).join("")}</div></section>` : "";
+    `<div class="grave-plot">${graveSprite(4)}<b>${esc(g.name || `${g.who}’s ${kind(g).toLowerCase()}`)}</b><small>${esc(g.who)}’s ${esc(kind(g).toLowerCase())} · ${g.age} day${g.age === 1 ? "" : "s"} old · died ${esc(nice(g.diedOn, { day: "numeric", month: "short" }))}</small></div>`).join("")}</div></section>` : "";
   return header("Pets", "Fed by your own jobs") + `<main class="pets-page">
     <section class="card"><h2 class="h">${esc(p.name || "Your pet")}</h2>${mine}${recent}</section>
     <section class="card"><h2 class="h">Everyone’s pets</h2>${isParent()
       ? `<div class="pets all">${others.map(fullPet).join("")}</div>`
       : `<div class="pets">${others.map((o) => `<div class="panel pet small">
-      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : petSprite(o, 4)}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
+      <div class="pet-stage">${o.stage === "choose" ? speciesHint() : `<div class="pet-and-bowl">${petSprite(o, 4)}${plantsBy(o, 2)}</div>`}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
       <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;
@@ -424,7 +450,7 @@ function leaveView() {
     <div class="col"><button class="btn primary" style="order:1" data-a="leave-new">${isParent() ? "+ Add leave" : "+ Ask for leave"}</button>
     ${reqs.length ? `<section class="card" style="order:2"><h2 class="h">${isParent() ? "Leave requests" : "Your requests"}</h2>${reqList}</section>` : ""}
     <section class="card" style="order:4"><h2 class="h">Coming up</h2><div class="panel">${list}</div>
-      <p class="note">While someone’s away they’re skipped — the next person on the ladder takes the job, and they stay at the top for when they’re back.</p></section></div>
+      <p class="note">While someone’s away the ladder keeps going as if they’re home. Whoever covers their turn gets the points, and they pay it back one a day once they’re home.</p></section></div>
     <div class="col span2"><section class="card" style="order:3"><div class="month"><button data-a="month" data-v="-1" aria-label="Previous month" style="color:var(--cream)">‹</button>
       <h2 class="h" style="font-size:26px">${base.toLocaleDateString("en-NZ", { month: "long", year: "numeric" })}</h2>
       <button data-a="month" data-v="1" aria-label="Next month" style="color:var(--cream)">›</button></div>
@@ -436,7 +462,10 @@ function leaveView() {
 // ---------- log ----------
 function describe(e) {
   switch (e.type) {
-    case "signoff": return [e.kid, `${jobName(e.job)} — signed off by ${e.by}`];
+    case "signoff": return e.coveredBy ? [e.kid, `${jobName(e.job)} — on leave, covered by ${e.coveredBy} (owes a turn), signed off by ${e.by}`]
+      : e.payback ? [e.kid, `${jobName(e.job)} — paid back a turn from leave${e.for ? `, ${e.for}’s night off` : ""}, signed off by ${e.by}`]
+      : [e.kid, `${jobName(e.job)} — signed off by ${e.by}`];
+    case "plant_buy": return [e.kid, `Bought a ${((PLANTS.find((x) => x.id === e.plant) || {}).name || "plant").toLowerCase()} for their pet`];
     case "parentdid": return [e.by, e.kid ? `${jobName(e.job)} — ${e.kid}’s turn, they stay next` : `Cleared a waiting put-away`];
     case "cooked": return [e.kid, "Cooked dinner"];
     case "helped": return [e.kid, "Helped out"];
@@ -547,7 +576,10 @@ const actions = {
   "reset-pin": async (d) => { if (confirm(`Reset ${d.v}'s PIN? They'll choose a new one next time.`)) await S.store.clearPin(d.v); S.sheet = null; },
   "pick-person": async (d) => { const pins = await S.store.getPins(); S.signin = { name: d.v, isNew: !pins[d.v] }; S.msg = ""; },
   "signin-back": () => { S.signin = null; S.msg = ""; },
-  signoff: (d) => add({ type: "signoff", kid: d.kid, job: d.job }),
+  signoff: (d) => add({ type: "signoff", kid: d.kid, job: d.job, ...(d.payback ? { payback: true, for: d.for || null } : {}) }),
+  // A turn covered for someone on leave: counts as their turn (they owe it back), points go to whoever covered.
+  cover: (d) => add({ type: "signoff", kid: d.kid, job: d.job, coveredBy: d.by }),
+  "plant-buy": (d) => add({ type: "plant_buy", kid: S.me, plant: d.plant }),
   parentdid: (d) => add({ type: "parentdid", kid: d.kid, job: d.job }),
   // Mum or Dad clear a washed load that's been waiting for a put-away person (doesn't count as anyone's turn).
   "clear-load": (d) => add({ type: "parentdid", kid: null, job: "away", load: d.load }),
