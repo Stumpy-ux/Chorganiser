@@ -258,8 +258,8 @@ function ladderView(ev, day) {
     <div class="panel"><div class="ladder">${nextUp(ev, day).map(([j, order]) => `<div><div class="h">${esc(j.name)}</div>
       ${order.map((k, i) => `<div class="rung ${i === 0 ? "first" : ""}"><b>${i + 1}</b>${esc(k)}${R.onLeave(ev, k, day) ? " (away)" : ""}</div>`).join("")}</div>`).join("")}
     </div></div>
-    ${(() => { const owed = KIDS.map((k) => [k, R.owedTurns(ev, k)]).filter(([, n]) => n);
-      return owed.length ? `<div class="panel"><b>Owed from leave</b>${owed.map(([k, n]) => `<div class="row"><div class="grow">${esc(k)}</div><b>${n} turn${n === 1 ? "" : "s"}</b></div>`).join("")}<small>Paid back one a day — brought to the top until it’s cleared.</small></div>` : ""; })()}
+    ${(() => { const owed = KIDS.map((k) => [k, R.owedList(ev, k)]).filter(([, l]) => l.length);
+      return owed.length ? `<div class="panel"><b>Owed from leave</b>${owed.map(([k, l]) => `<div class="row"><div class="grow"><b>${esc(k)}</b></div><b>${l.length} turn${l.length === 1 ? "" : "s"}</b></div>${l.map((e) => `<div class="row"><div class="grow">${esc(jobName(e.job))}<br><small>${nice(e.date, { weekday: "short", day: "numeric", month: "short" })}, covered by ${esc(e.coveredBy)}</small></div></div>`).join("")}`).join("")}<small>Paid back one a day — brought to the top until it’s cleared.</small></div>` : ""; })()}
     <p class="note">1 is next once today’s jobs are signed off. Fewest turns goes first. On leave you stay on the ladder — whoever covers your turn gets the points, and you pay it back when you’re home. Miss it and you stay at the top.</p>
   </section>`;
 }

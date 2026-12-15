@@ -653,6 +653,18 @@ test("back home: brought to the top once a day until paid back; whoever was due 
   assert.equal(days, owed, "one owed turn paid back per day");
 });
 
+test("owed list: says which turns are owed, and a payback clears the oldest for that job", () => {
+  const c = (job, by, d, h) => S_({ type: "signoff", kid: "Holly", job, coveredBy: by }, d, h);
+  const ev = [reset(), c("away", "Dad", "2026-12-11", 9), c("wash", "Mum", "2026-12-12", 18), c("away", "Ben", "2026-12-12", 22),
+    S_({ type: "signoff", kid: "Holly", job: "wash", payback: true, for: "Ben" }, "2026-12-15", 7)];
+  const show = () => R.owedList(ev, "Holly").map((e) => `${e.job} ${e.date} ${e.coveredBy}`);
+  assert.deepEqual(show(), ["away 2026-12-11 Dad", "away 2026-12-12 Ben"]);
+  assert.equal(R.owedList(ev, "Holly").length, R.owedTurns(ev, "Holly"));
+  ev.push(S_({ type: "signoff", kid: "Holly", job: "away", payback: true, for: "Emma" }, "2026-12-16", 7));
+  assert.deepEqual(show(), ["away 2026-12-12 Ben"]);
+  assert.deepEqual(R.owedList(ev, "Ben"), []);
+});
+
 test("payback turn counts for whoever was due, not the payer", () => {
   const ev = [reset(), S_({ type: "signoff", kid: "Holly", job: "wash", payback: true, for: "Ben" }, "2026-12-14")];
   assert.equal(R.ladder(ev, "wash").at(-1), "Ben");

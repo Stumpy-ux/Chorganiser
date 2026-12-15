@@ -108,6 +108,13 @@ export const owedTurns = (ev, kid, job) => {
   return Math.max(0, ev.filter((e) => mine(e) && e.coveredBy).length - ev.filter((e) => mine(e) && e.payback).length);
 };
 
+// The covered turns still owed, oldest first (each payback clears the oldest one for that job).
+export const owedList = (ev, kid) => {
+  const mine = ev.filter((e) => e.type === "signoff" && e.kid === kid).sort((a, b) => a.ts - b.ts);
+  return JOBS.flatMap((j) => mine.filter((e) => e.job === j.id && e.coveredBy)
+    .slice(mine.filter((e) => e.job === j.id && e.payback).length)).sort((a, b) => a.ts - b.ts);
+};
+
 // ---------- dishes ----------
 // Dishes work in LOADS. Each load has its own washer and its own putter-away.
 // - When a load's washing is signed off, the next load starts straight away with the next washer.
