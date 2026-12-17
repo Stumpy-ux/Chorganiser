@@ -207,7 +207,7 @@ const reset1 = () => E({ type: "reset", date: "2026-12-01", start: { wash: "Holl
 
 const feed = (kid, date) => E({ type: "pet_feed", kid, date });
 
-test("pet: points go to the bank; feed from the bank; drain 3 a day; dies after 2 empty days even with points banked", () => {
+test("pet: points go to the bank; feed from the bank; drain 2 a day (3 with no claim job); dies after 2 empty days even with points banked", () => {
   const ev = [reset1()];
   assert.equal(P.petState(ev, "Ben", "2026-12-01").stage, "choose");
   ev.push(E({ type: "pet_choose", kid: "Ben", species: "cat", date: "2026-12-01" }));
@@ -217,12 +217,38 @@ test("pet: points go to the bank; feed from the bank; drain 3 a day; dies after 
   ev.push(feed("Ben", "2026-12-01"));
   p = P.petState(ev, "Ben", "2026-12-01");
   assert.equal(p.bowl, 9); assert.equal(p.bank, 0); assert.equal(p.mood, "happy");
-  assert.equal(P.petState(ev, "Ben", "2026-12-02").bowl, 6);
+  assert.equal(P.petState(ev, "Ben", "2026-12-02").bowl, 7);
   ev.push(E({ type: "weekend_done", kid: "Ben", chore: "bathroom", date: "2026-12-02" }));   // 5 banked, not fed
-  assert.equal(P.petState(ev, "Ben", "2026-12-04").mood, "sick");      // bowl 0
-  assert.equal(P.petState(ev, "Ben", "2026-12-04").hungry, true);
-  assert.equal(P.petState(ev, "Ben", "2026-12-05").stage, "dead");     // 2 days empty, 5 still in the bank
-  assert.equal(P.petState(ev, "Ben", "2026-12-05").bank, 5);
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").bowl, 5);
+  assert.equal(P.petState(ev, "Ben", "2026-12-04").bowl, 2);           // no claim job in 3 days: 3 a day
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").mood, "sick");      // bowl 0
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").hungry, true);
+  assert.equal(P.petState(ev, "Ben", "2026-12-06").stage, "dead");     // 2 days empty, 5 still in the bank
+  assert.equal(P.petState(ev, "Ben", "2026-12-06").bank, 5);
+});
+
+test("pet: frozen on approved leave — doesn't eat, can't die, and leave days don't count as lazy", () => {
+  const lv = E({ type: "leave", kid: "Holly", from: "2026-12-03", fromTime: "00:00", to: "2026-12-12", toTime: "23:59", date: "2026-12-01" });
+  const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "cat", date: "2026-12-01" }), lv,
+    E({ type: "claim_done", kid: "Holly", job: "oven_trays", date: "2026-12-02" })];
+  // starter 6 → 4 (end 01) → 2 (end 02), then frozen 03–12
+  assert.equal(P.petState(ev, "Holly", "2026-12-03").bowl, 2);
+  const away = P.petState(ev, "Holly", "2026-12-10");
+  assert.equal(away.stage, "alive"); assert.equal(away.bowl, 2); assert.equal(away.frozen, true); assert.equal(away.drainNow, 0);
+  // Back on the 13th: the oven trays on the 2nd still count (the leave days are skipped), so it eats 2, not 3.
+  const back = P.petState(ev, "Holly", "2026-12-13");
+  assert.equal(back.bowl, 2); assert.equal(back.frozen, false); assert.equal(back.drainNow, 2);
+  assert.equal(P.petState(ev, "Holly", "2026-12-14").bowl, 0);
+});
+
+test("dinner: Mum and Dad earn points for cooking and helping, and the ladder doesn't move", () => {
+  const base = [reset1()];
+  const ev = [...base, E({ type: "cooked", kid: "Dad", jobs: [], date: "2026-12-01" }), E({ type: "helped", kid: "Mum", jobs: [], date: "2026-12-01" })];
+  assert.deepEqual(P.awards(ev, "Dad").map((a) => a.pts), [3]);
+  assert.deepEqual(P.awards(ev, "Mum").map((a) => a.pts), [2]);
+  assert.deepEqual(R.ladder(ev, "wash"), R.ladder(base, "wash"));
+  assert.deepEqual(R.ladder(ev, "away"), R.ladder(base, "away"));
+  assert.deepEqual(R.assignment(ev, "2026-12-01"), R.assignment(base, "2026-12-01"));
 });
 
 test("pet: overfeeding makes it bloated for the day and wastes the meal", () => {
@@ -239,12 +265,13 @@ test("pet: overfeeding makes it bloated for the day and wastes the meal", () => 
 
 test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a week", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" })];
-  const dead = "2026-12-03";                                            // starter 6 → 3 → 0 (empty 1) → dead on 12-03 end
-  assert.equal(P.petState(ev, "Holly", "2026-12-04").stage, "dead");
-  for (let i = 0; i < 3; i++) ev.push(E({ type: "weekend_done", kid: "Holly", chore: "bathroom", date: "2026-12-04" }));   // 15
-  assert.equal(P.petState(ev, "Holly", "2026-12-04").canBuy, true);
-  ev.push(E({ type: "pet_choose", kid: "Holly", species: "dog", date: "2026-12-04" }));
-  const p = P.petState(ev, "Holly", "2026-12-04");
+  // starter 6 → 4 → 2 → 0 (empty 1, lazy 3 a day from day 3) → dead at the end of 12-04
+  assert.equal(P.petState(ev, "Holly", "2026-12-04").stage, "alive");
+  assert.equal(P.petState(ev, "Holly", "2026-12-05").stage, "dead");
+  for (let i = 0; i < 3; i++) ev.push(E({ type: "weekend_done", kid: "Holly", chore: "bathroom", date: "2026-12-05" }));   // 15
+  assert.equal(P.petState(ev, "Holly", "2026-12-05").canBuy, true);
+  ev.push(E({ type: "pet_choose", kid: "Holly", species: "dog", date: "2026-12-05" }));
+  const p = P.petState(ev, "Holly", "2026-12-05");
   assert.equal(p.stage, "alive"); assert.equal(p.species, "dog"); assert.equal(p.bank, 0); assert.equal(p.bowl, 0); assert.equal(p.lives, 2);
   const oven = (date) => E({ type: "claim_done", kid: "Emma", job: "oven_trays", date });
   const ev2 = [reset1(), oven("2026-12-01"), oven("2026-12-01"), oven("2026-12-02"), oven("2026-12-06")];
@@ -258,17 +285,17 @@ test("pet: new pet costs 15 from the bank; claim jobs wear off; grows after a we
   assert.equal(P.petState(ev3, "Ben", "2026-12-29").kindName, "Cat");
 });
 
-test("pet: no claim job in 3 days and it eats 5 a day; one claim job puts it back to 3", () => {
+test("pet: no claim job in 3 days and it eats 3 a day; one claim job puts it back to 2", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Ben", species: "dog", date: "2026-12-01" })];
   for (let i = 0; i < 6; i++) ev.push(E({ type: "weekend_done", kid: "Ben", chore: "bathroom", date: "2026-12-01" }));   // 30 banked
   for (let i = 0; i < 6; i++) ev.push(feed("Ben", "2026-12-01"));     // bowl 6 → 9 → 12 → bloated… only 2 land
-  // 12-01..12-02: young pet, normal drain. From 12-03 (3 days old, no claim job) it's 5 a day.
-  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 5);
-  ev.push(E({ type: "claim_done", kid: "Ben", job: "kitchen_bin", date: "2026-12-03" }));
+  // 12-01..12-02: young pet, normal drain. From 12-03 (3 days old, no claim job) it's 3 a day.
   assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 3);
+  ev.push(E({ type: "claim_done", kid: "Ben", job: "kitchen_bin", date: "2026-12-03" }));
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 2);
   ev.push(feed("Ben", "2026-12-04"), feed("Ben", "2026-12-05"));    // keep it alive
-  assert.equal(P.petState(ev, "Ben", "2026-12-05").drainNow, 3);     // still within 3 days of it
-  assert.equal(P.petState(ev, "Ben", "2026-12-06").drainNow, 5);
+  assert.equal(P.petState(ev, "Ben", "2026-12-05").drainNow, 2);     // still within 3 days of it
+  assert.equal(P.petState(ev, "Ben", "2026-12-06").drainNow, 3);
 });
 
 test("pet: a dead pet goes in the graveyard with its name and age", () => {
@@ -277,7 +304,7 @@ test("pet: a dead pet goes in the graveyard with its name and age", () => {
   const p = P.petState(ev, "Holly", "2026-12-06");
   assert.equal(p.stage, "dead");
   assert.equal(p.graves.length, 1);
-  assert.equal(p.graves[0].name, "Gremlin"); assert.equal(p.graves[0].species, "cat"); assert.equal(p.graves[0].age, 3);
+  assert.equal(p.graves[0].name, "Gremlin"); assert.equal(p.graves[0].species, "cat"); assert.equal(p.graves[0].age, 4);
 });
 
 test("something else: Mum or Dad award 1–5 points; counts as a claim job", () => {
@@ -287,7 +314,7 @@ test("something else: Mum or Dad award 1–5 points; counts as a claim job", () 
   assert.deepEqual(P.awards(ev, "Ben").map((a) => a.pts), [4, 5]);
   assert.equal(P.awards(ev, "Ben")[0].what, "Sorted the Tupperware cupboard");
   for (let i = 0; i < 4; i++) ev.push(feed("Ben", "2026-12-01"));
-  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 3);     // free job counts as a claim job for hunger
+  assert.equal(P.petState(ev, "Ben", "2026-12-03").drainNow, 2);     // free job counts as a claim job for hunger
   const fl = [E({ type: "free_done", kid: "Holly", text: "x", pts: 1, date: "2026-12-01" }),
     E({ type: "free_done", kid: "Holly", text: "y", pts: 1, date: "2026-12-01" }),
     E({ type: "free_done", kid: "Holly", text: "z", pts: 1, date: "2026-12-01" }),
@@ -297,17 +324,17 @@ test("something else: Mum or Dad award 1–5 points; counts as a claim job", () 
 
 test("no live pet: one hidden bump day 1–4 weeks after losing it, then every 1–4 weeks; same on every phone", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "cat", date: "2026-12-01" })];
-  // Holly's pet starves (dies end of 12-03, so no pet from 12-04). Emma and Ben never picked one (no pet from 12-01).
+  // Holly's pet starves (dies end of 12-04, so no pet from 12-05). Emma and Ben never picked one (no pet from 12-01).
   const days = (k, from, n) => Array.from({ length: n }, (_, i) => R.addDays(from, i)).filter((d) => P.petBump(ev, k, d));
-  const holly = days("Holly", "2026-12-04", 400);
+  const holly = days("Holly", "2026-12-05", 400);
   assert.ok(holly.length >= 400 / 28 - 1 && holly.length <= 400 / 7 + 1, `${holly.length}`);
-  const gap0 = Math.round((Date.parse(holly[0]) - Date.parse("2026-12-04")) / 864e5);
+  const gap0 = Math.round((Date.parse(holly[0]) - Date.parse("2026-12-05")) / 864e5);
   assert.ok(gap0 >= 7 && gap0 <= 28, `first bump ${gap0} days in`);
   for (let i = 1; i < holly.length; i++) { const g = Math.round((Date.parse(holly[i]) - Date.parse(holly[i - 1])) / 864e5); assert.ok(g >= 7 && g <= 28, `gap ${g}`); }
   assert.deepEqual(days("Emma", "2026-12-01", 200), days("Emma", "2026-12-01", 200));   // stable
   // a live pet means no bumps
   const live = [reset1(), ...["Holly", "Emma", "Ben"].map((k) => E({ type: "pet_choose", kid: k, species: "dog", date: "2026-12-01" }))];
-  assert.equal(R.bumpedOn(live, "2026-12-20").length, 0);
+  assert.equal(R.bumpedOn(live, "2026-12-03").length, 0);   // (unfed, they starve by 12-05 — check while alive)
   // a bumped kid washes first that day
   const bday = days("Ben", "2026-12-01", 200).find((d) => !P.petBump(ev, "Emma", d) && !P.petBump(ev, "Holly", d));
   assert.ok(bday);
@@ -384,10 +411,10 @@ test("a load is labelled with who was actually signed off for the washing, and t
   assert.notEqual(load.kid, actual);
 });
 
-test("pet: approved leave drains 1 a day; Mum and Dad's jobs go in their own bank", () => {
+test("pet: frozen on approved leave; Mum and Dad's jobs go in their own bank", () => {
   const ev = [reset1(), E({ type: "pet_choose", kid: "Holly", species: "gremlin", date: "2026-12-01" }),
     E({ type: "leave", kid: "Holly", from: "2026-12-01", fromTime: "00:00", to: "2026-12-04", toTime: "23:59" })];
-  assert.equal(P.petState(ev, "Holly", "2026-12-05").bowl, 6 - 4);
+  assert.equal(P.petState(ev, "Holly", "2026-12-05").bowl, 6);
   ev.push(E({ type: "parentdid", kid: "Dad", job: "wash", date: "2026-12-01" }),
     E({ type: "claim_done", kid: "Dad", job: "dishes_away", date: "2026-12-01" }),
     E({ type: "claim_done", kid: "Dad", job: "dishes_away", date: "2026-12-01" }));

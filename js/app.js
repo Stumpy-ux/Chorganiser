@@ -164,7 +164,7 @@ function dinnerView(ev, day) {
     ...d.cooked.map((e) => `<div class="status info">✓ ${esc(e.kid)} cooked dinner — thanks, ${esc(e.kid)}</div>`),
     ...d.helped.map((e) => `<div class="status info">✓ ${esc(e.kid)} helped out — thanks, ${esc(e.kid)}</div>`),
   ].join("");
-  const chips = (type, list) => `<div class="chips">${KIDS.map((k) => {
+  const chips = (type, list) => `<div class="chips">${[...KIDS, ...PARENTS].map((k) => {
     const on = list.find((e) => e.kid === k);
     return `<button class="chip ${on ? "on" : ""}" data-a="${on ? "undo" : type}" data-id="${on?.id || ""}" data-kid="${k}">${on ? "✓ " : ""}${k}</button>`;
   }).join("")}</div>`;
@@ -172,7 +172,7 @@ function dinnerView(ev, day) {
   return `<section class="card"><h2 class="h">Dinner &amp; help</h2>
     ${thanks}
     ${isParent() ? `<div class="panel"><b>Who cooked?</b>${chips("cooked", d.cooked)}<b>Who helped?</b>${chips("helped", d.helped)}</div>
-      <p class="note">Cook or help with dinner and you’re off dishes that night — it counts as your turn. Mum or Dad decide who covers your job: cover it, pull the next one forward, or push it to tomorrow.</p>` : ""}
+      <p class="note">Cook or help with dinner and you’re off dishes that night — it counts as your turn. Mum or Dad decide who covers your job: cover it, pull the next one forward, or push it to tomorrow. Mum and Dad get points for cooking and helping too, but it never touches the dishes ladder.</p>` : ""}
   </section>`;
 }
 
@@ -276,7 +276,7 @@ const owner = (p) => (p.who === S.me ? "You" : p.who);
 const justFed = () => S.fedAt && Date.now() - S.fedAt < 4000;
 const foodBar = (p, mine = true) => `<div class="food" aria-label="Tummy: ${p.bowl} of ${BOWL}">${Array.from({ length: BOWL }, (_, i) =>
   `<span class="${i < p.bowl ? "full" : ""}${i % MEAL === 0 && i ? " meal" : ""}${mine && justFed() && i < p.bowl && i >= (S.fedFrom ?? p.bowl) ? " new" : ""}"></span>`).join("")}</div>
-  ${mine ? `<small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · eats ${p.drainNow} a day</small>`
+  ${mine ? `<small>Tummy: ${p.bowl} of ${BOWL} · Bank: ${p.bank} · ${p.frozen ? "frozen while you’re away" : `eats ${p.drainNow} a day`}</small>`
     : `<small>Tummy: ${p.bowl} of ${BOWL}</small><small><b>Bank: ${p.bank} points</b></small>`}${lazyNote(p)}`;
 const plantsBy = (p, px) => p.stage === "alive" && p.plants.length ? `<div class="plants">${p.plants.map((id) => plantSprite(id, px)).join("")}</div>` : "";
 // Plants go on their own row under the pet and bowl, wrapping, so the box grows to fit them.
@@ -298,7 +298,7 @@ const fullPet = (o) => `<div class="panel pet big">
     <div class="pet-info"><b>${esc(o.who)}${o.name ? ` — ${esc(o.name)}` : ""}</b>
       <div class="pet-mood">${esc(o.stage === "choose" ? "No pet yet" : o.word)}</div>
       ${o.stage === "alive" ? foodBar(o, false) : o.stage === "choose" ? `<small>Bank: ${o.bank}</small>` : `<small>Bank: ${o.bank} of ${NEW_PET} points for a new one</small>`}
-      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old · eats ${o.drainNow} a day</small>` : ""}
+      ${o.stage === "alive" ? `<small>${esc(o.kindName)} · ${o.age} day${o.age === 1 ? "" : "s"} old · ${o.frozen ? "frozen — away" : `eats ${o.drainNow} a day`}</small>` : ""}
       <button class="link" data-a="points-open" data-kid="${esc(o.who)}" data-bank="${o.bank}">Change ${esc(o.who)}’s points</button></div></div>`;
 const lazyNote = (p) => p.drainNow === DRAIN_LAZY ? `<small class="warn">No claim job in ${LAZY_DAYS} days — it’s eating ${DRAIN_LAZY} a day instead of ${DRAIN}. Do one and it settles down.</small>` : "";
 const feedBtn = (p) => p.stage !== "alive" ? "" : p.canFeed
@@ -355,7 +355,7 @@ function petPageView() {
       ? `<div class="pets all">${others.map(fullPet).join("")}</div>`
       : `<div class="pets">${others.map((o) => `<div class="panel pet small">
       <div class="pet-stage">${o.stage === "choose" ? speciesHint() : `<div class="pet-wrap">${petSprite(o, 4)}${plantsBy(o, 2)}</div>`}</div><b>${esc(o.who)}</b><small>${esc(o.name ? `${o.name} · ` : "")}${esc(o.stage === "choose" ? "No pet yet" : o.word)}</small></div>`).join("")}</div>`}
-      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days, 1 on leave. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
+      <p class="note">Every job is worth points once it’s signed off — they go in your bank. Feed your pet from the bank, ${MEAL} points a meal. Its tummy empties ${DRAIN} a day — ${DRAIN_LAZY} if you haven’t done a claim job in ${LAZY_DAYS} days at home. On approved leave it’s frozen: it doesn’t eat and can’t die. Feed it when it’s already full and it gets sick. Empty for 2 days and it dies — a new one costs ${NEW_PET} points. No live pet and you can be bumped up the washing ladder.</p></section>
     ${yard}
   </main>`;
 }
@@ -613,8 +613,9 @@ const actions = {
   },
   "push-cook": (d) => add({ type: "push", job: d.job, kid: d.kid, afterCook: true }),
   undo: (d) => d.id && add({ type: "undo", target: d.id }),
-  cooked: (d) => add({ type: "cooked", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
-  helped: (d) => add({ type: "helped", kid: d.kid, jobs: R.jobsHeld(S.events, d.kid, today()) }),
+  // Mum and Dad aren't on the ladder: their cooking earns pet points and holds no jobs, so nothing on the ladder moves.
+  cooked: (d) => add({ type: "cooked", kid: d.kid, jobs: PARENTS.includes(d.kid) ? [] : R.jobsHeld(S.events, d.kid, today()) }),
+  helped: (d) => add({ type: "helped", kid: d.kid, jobs: PARENTS.includes(d.kid) ? [] : R.jobsHeld(S.events, d.kid, today()) }),
   claim: (d) => add({ type: "claim", job: d.job, kid: S.me, date: d.day }),
   "claim-done": (d) => add({ type: "claim_done", job: d.job, kid: d.kid, claimId: d.claim || null, date: d.day }),
   "wk-pick": (d) => { const wk = R.weekendKey(today()); const c = R.canPick(S.events, wk, S.me, d.chore);
@@ -648,8 +649,15 @@ document.addEventListener("click", async (ev) => {
   const fn = actions[el.dataset.a];
   if (!fn) return;
   ev.preventDefault();
+  // One save at a time, and the same tap twice within 3 seconds is ignored, so a quick double tap can't sign a job off twice.
+  const key = JSON.stringify(el.dataset), now = Date.now();
+  if (S.busy || (key === S.lastTap && now - S.lastTapAt < 3000)) return;
+  S.busy = true; S.lastTap = key; S.lastTapAt = now;
   el.disabled = true;
+  // A save waits for the server; offline it can hang, so the lock lets go after 4 seconds either way.
+  const release = setTimeout(() => { S.busy = false; }, 4000);
   try { await fn(el.dataset); } catch (e) { console.error(e); alert("Something went wrong saving that. Check your connection and try again."); }
+  finally { clearTimeout(release); S.busy = false; }
   render();
 });
 

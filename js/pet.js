@@ -1,6 +1,6 @@
 // The pet. Everyone has one (kids, Mum and Dad), fed only by their own signed-off jobs.
 // Points only feed the pet — they never touch the ladder.
-// Food bar: jobs add their points, it drains 3 a day (1 a day on approved leave). No cap.
+// Food bar: jobs add their points, it drains 2 a day (3 with no claim job lately). Frozen on approved leave. No cap.
 // Empty for 2 days and it dies. A new one costs 15 points; points earned while it's dead go towards it.
 import { KIDS, PARENTS, CLAIM_JOBS } from "./config.js";
 import { addDays, onLeave, dateKey } from "./rules.js";
@@ -20,7 +20,9 @@ export const PLANTS = [
   { id: "orchid", name: "Orchid", cost: 6 },
   { id: "monstera", name: "Monstera", cost: 10 },
 ];
-export const DRAIN = 3, DRAIN_LAZY = 5, LAZY_DAYS = 3, DRAIN_LEAVE = 1, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 14, ADULT_AT = 28, STARTER = 6;
+// v1.81 (Iain, 18 Dec, from two weeks of real data): everyone earned 2.5–2.9 points a day, so 3 a day starved the pets.
+// On approved leave the pet is frozen: it doesn't eat and the empty-bowl count stops.
+export const DRAIN = 2, DRAIN_LAZY = 3, LAZY_DAYS = 3, DRAIN_LEAVE = 0, DIES_AFTER_EMPTY = 2, NEW_PET = 15, GROWN_AT = 14, ADULT_AT = 28, STARTER = 6;
 
 // ---------- points ----------
 const JOB_POINTS = { wash: 3, away: 3 };
@@ -86,7 +88,10 @@ export const petState = (ev, who, today) => {
   const claimDays = new Set(aw.filter((a) => a.e.type === "claim_done" || a.e.type === "free_done").map((a) => a.date));
   const nameAt = (fromTs, upto) => (names.filter((n) => n.ts >= fromTs && (!upto || n.date <= upto)).pop() || {}).name || null;
   // No claim job in the last 3 days (once the pet's at least 3 days old) and the bowl empties faster.
-  const lazy = (day) => dayGap(born, day) >= LAZY_DAYS - 1 && ![0, 1, 2].some((k) => claimDays.has(addDays(day, -k)));
+  // Leave days are skipped: it looks at your last 3 days at home, so coming back from a trip doesn't count as lazy.
+  const away = (day) => KIDS.includes(who) && onLeave(ev, who, day);
+  const homeDays = (day) => { const out = []; for (let k = 0; out.length < LAZY_DAYS && k < 60; k++) { const x = addDays(day, -k); if (!away(x)) out.push(x); } return out; };
+  const lazy = (day) => dayGap(born, day) >= LAZY_DAYS - 1 && !homeDays(day).some((x) => claimDays.has(x));
   for (;;) {
     const todays = [...aw.filter((a) => a.date === d).map((a) => ({ ts: a.e.ts, a })), ...acts.filter((c) => c.date === d).map((c) => ({ ts: c.ts, c }))]
       .sort((x, y) => x.ts - y.ts);
@@ -116,8 +121,8 @@ export const petState = (ev, who, today) => {
     }
     if (d === today) break;
     if (stage === "alive") {                                   // end of the day: it eats from the bowl
-      const away = KIDS.includes(who) && onLeave(ev, who, d);
-      bowl = Math.max(0, bowl - (away ? DRAIN_LEAVE : lazy(d) ? DRAIN_LAZY : DRAIN));
+      if (away(d)) { d = addDays(d, 1); continue; }           // on leave: frozen — nothing eaten, the empty count waits
+      bowl = Math.max(0, bowl - (lazy(d) ? DRAIN_LAZY : DRAIN));
       if (bowl === 0) { empty++; if (empty >= DIES_AFTER_EMPTY) {
         stage = "dead"; diedOn = d;
         graves.push({ who, species, name: nameAt(bornTs, d), born, diedOn: d, age: dayGap(born, d) + 1, grown: dayGap(born, d) >= GROWN_AT, adult: dayGap(born, d) >= ADULT_AT });
@@ -133,7 +138,7 @@ export const petState = (ev, who, today) => {
   const grown = age >= GROWN_AT, adult = age >= ADULT_AT;
   return { who, stage, species, sp, grown, adult, kindName: sp ? (adult ? sp.name : grown ? `Young ${sp.name.toLowerCase()}` : sp.baby) : "", age, bowl, bar: bowl, bank, lives, diedOn,
     name: nm ? nm.name : null, graves,
-    drainNow: stage === "alive" ? (KIDS.includes(who) && onLeave(ev, who, today) ? DRAIN_LEAVE : lazy(today) ? DRAIN_LAZY : DRAIN) : 0,
+    drainNow: stage === "alive" ? (away(today) ? DRAIN_LEAVE : lazy(today) ? DRAIN_LAZY : DRAIN) : 0, frozen: stage === "alive" && away(today),
     mood: stage === "alive" ? mood.id : stage, word: stage === "alive" ? mood.word : stage === "dead" ? "Dead" : "No pet yet",
     daysOfFood: Math.floor(bowl / DRAIN), meals: Math.floor(bowl / MEAL), canFeed: stage === "alive" && bank >= MEAL,
     wouldOverfeed: bowl > FULL, hungry: stage === "alive" && bowl < 4,
