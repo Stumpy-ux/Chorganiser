@@ -142,12 +142,12 @@ function dishesView(ev, day) {
   const doneList = finished.length ? `<div class="panel"><b>Signed off today</b>${finished.map((e) => {
     const who = e.type === "signoff" ? (e.coveredBy ? `${e.coveredBy} (covering ${e.kid})` : e.kid) : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
     return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}<br><small>Done ${when(R.doneAt(ev, e))}</small></div>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
-  const waiting = st.filter((s) => s.load);   // put-aways still to do from loads already washed
+  const waiting = st.filter((s) => s.load);   // put-aways still to do from loads already washed: shown first, then the next load
   const clearAll = isParent() && waiting.length > 0
     ? `<div class="btns"><button class="btn outline" data-a="clear-all-loads" data-loads="${waiting.map((s) => s.load).join(",")}">Clear ${waiting.length === 1 ? "the waiting put-away" : `all ${waiting.length} waiting put-aways`}</button></div>
        <small>Clearing isn’t anyone’s turn — use it for loads that are already put away or shouldn’t count.</small>` : "";
   return `<p class="note">Each load has its own washer and its own putter-away. Once the washing is signed off, the next load starts with the next people on the ladder.</p>
-    ${st.map(roleView).join("")}${doneList}${clearAll}`;
+    ${[...waiting, ...st.filter((s) => !s.load)].map(roleView).join("")}${doneList}${clearAll}`;
 }
 
 function extraView(ev, day) {
