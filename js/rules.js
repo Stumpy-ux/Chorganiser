@@ -236,7 +236,7 @@ export const jobStatus = (ev, day) => {
   const out = [card(WASH, now.washer, cur.start, { label: "This load", payback: now.washPayback, ...leave(now.washer) })];
   for (const l of loads.filter((x) => !x.awayEv)) {
     if (!l.putter) { out.push({ job: jobOf(AWAY), kid: null, state: "waiting", waitingFree: true, label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, loadDate: l.washEv.date }); continue; }
-    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer, load: l.washEv.id, payback: l.awayPayback, ...leave(l.putter) }));
+    out.push(card(AWAY, l.putter, Math.max(l.start, lastAway(l.putter)), { label: `Load washed by ${l.washer}`, washedBy: l.washer, washedAt: doneAt(ev, l.washEv), load: l.washEv.id, payback: l.awayPayback, ...leave(l.putter) }));
   }
   if (!cur.awayEv) {
     if (now.putter) out.push(card(AWAY, now.putter, Math.max(cur.start, lastAway(now.putter)), { label: "This load", payback: now.awayPayback, ...leave(now.putter) }));
@@ -273,6 +273,16 @@ export const assignment = (ev, day) => {
 };
 
 // Everything signed off today (for the "done today" list).
+// When a dishes job was actually done: the moment the kid tapped "I've done it", if they did.
+// Otherwise the sign-off time. Display only — the ladder and points still run on the sign-off.
+export const doneAt = (ev, e) => {
+  if (e.type !== "signoff" || e.coveredBy) return e.ts;
+  const same = ev.filter((x) => x.kid === e.kid && x.job === e.job && x.ts < e.ts);
+  const prev = Math.max(-Infinity, ...same.filter((x) => x.type === "signoff").map((x) => x.ts));
+  const claim = latest(same.filter((x) => x.type === "done_claim" && x.ts > prev));
+  return claim ? claim.ts : e.ts;
+};
+
 export const loadsToday = (ev, day) =>
   ev.filter((e) => (isDone(e, WASH) || isDone(e, AWAY)) && e.date === day).sort((a, b) => a.ts - b.ts);
 
@@ -389,10 +399,11 @@ export const recyclingWeek = (wk) => {
 export const logGroups = (ev, today, days = 21) => {
   const from = addDays(today, -days);
   const shown = new Set(["free_done", "signoff", "parentdid", "cooked", "helped", "push", "reassign", "claim_done", "weekend_pick", "weekend_done", "leave", "leave_request", "leave_decline", "reset", "ladder_reset", "extra_dishes", "points_set", "plant_buy"]);
-  const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).sort((a, b) => b.ts - a.ts);
+  const rows = ev.filter((e) => shown.has(e.type) && (e.date || e.from || "") >= from).map((e) => [e, doneAt(ev, e)]).sort((a, b) => b[1] - a[1]);
   const groups = [];
-  for (const e of rows) {
-    const d = e.date || e.weekend || e.from;
+  for (const [e, done] of rows) {
+    // A job signed off late goes under the day it was done.
+    const d = done !== e.ts ? dateKey(new Date(done)) : e.date || e.weekend || e.from;
     let g = groups.find((x) => x.date === d);
     if (!g) groups.push((g = { date: d, rows: [] }));
     g.rows.push(e);

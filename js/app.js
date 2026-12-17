@@ -15,6 +15,7 @@ const today = () => R.dateKey();
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const time = (ts) => new Date(ts).toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit" });
 const nice = (k, opts = { weekday: "long", day: "numeric", month: "long" }) => R.parseKey(k).toLocaleDateString("en-NZ", opts);
+const when = (ts) => `${nice(R.dateKey(new Date(ts)), { weekday: "short", day: "numeric", month: "short" })}, ${time(ts)}`;   // Tue, 15 Dec, 11:17 pm
 const jobName = (id) => (JOBS.find((j) => j.id === id) || {}).name || id;
 const choreName = (id) => (WEEKEND_CHORES.find((c) => c.id === id) || {}).name || id;
 const claimName = (id) => (CLAIM_JOBS.find((c) => c.id === id) || {}).name || id;
@@ -79,7 +80,7 @@ function statusLine(s) {
     case "cooked": return `<div class="status info">${esc(s.kid)} ${s.cooked && s.cooked.type === "helped" ? "helped with dinner" : "cooked dinner"} — Mum or Dad decide who covers this</div>`;
     case "cooked_covered": return `<div class="status done">✓ ${esc(s.parentDid.by)} covered — ${esc(s.kid)} cooked</div>`;
     case "pushed": return `<div class="status todo">Pushed to tomorrow</div>`;
-    case "claimed": return `<div class="status info">${esc(s.kid)} says it’s done — waiting for Mum or Dad</div>`;
+    case "claimed": return `<div class="status info">${esc(s.kid)} did it ${when(s.claimed.ts)} — waiting for Mum or Dad</div>`;
     default: return `<div class="status todo">To do — Mum or Dad signs off</div>`;
   }
 }
@@ -99,7 +100,7 @@ function roleView(s) {
       ? `<small>Who covered it?</small><div class="chips">${covers.map((w) => `<button class="chip" data-a="cover" data-job="${s.job.id}" data-kid="${esc(s.kid)}" data-by="${esc(w)}">${esc(w)}</button>`).join("")}</div>
         ${s.load ? `<div class="links"><button class="link" data-a="clear-load" data-load="${s.load}">Clear</button></div>` : ""}`
       : `<small>Covering it? Tell Mum or Dad so they can sign it off to you.</small>`;
-    const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
+    const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b>${s.washedAt ? ` — ${when(s.washedAt)}` : ""}</small>` : "";
     return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}’s turn — on leave</span><span class="tag">${esc(s.job.name)}</span></div>
       ${label}<div class="desc">${esc(s.job.desc)}</div><div class="status info">Whoever covers it gets the points. ${esc(s.kid)} owes a turn when they’re back.</div>${actions}</div>`;
   }
@@ -128,7 +129,7 @@ function roleView(s) {
   } else if (s.kid === S.me && s.state === "claimed") {
     actions = `<div class="links"><button class="link" data-a="undo" data-id="${s.claimed.id}">Cancel — not done yet</button></div>`;
   }
-  const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b></small>` : "";
+  const label = s.label && s.label !== "This load" ? `<small><b>${esc(s.label)}</b>${s.washedAt ? ` — ${when(s.washedAt)}` : ""}</small>` : "";
   return `<div class="panel"><div class="who">${av(s.kid)}<span class="name">${esc(s.kid)}</span><span class="tag">${esc(s.job.name)}</span></div>
     ${label}<div class="desc">${esc(s.job.desc)}</div>${s.job.id === "wash" && s.label === "This load" && R.bumpedOn(S.events, today()).includes(s.kid) && s.state === "todo"
       ? `<div class="status alarm">Bumped up — no pet</div>` : ""}${s.payback ? `<div class="status info">Paying back a turn from leave${s.payback.for ? ` — ${esc(s.payback.for)} gets this one off` : ""}</div>` : ""}${statusLine(s)}${actions}</div>`;
@@ -138,15 +139,15 @@ function roleView(s) {
 function dishesView(ev, day) {
   const st = R.jobStatus(ev, day);
   const finished = R.loadsToday(ev, day);
-  const doneList = finished.length ? `<div class="panel"><b>Done today</b>${finished.map((e) => {
+  const doneList = finished.length ? `<div class="panel"><b>Signed off today</b>${finished.map((e) => {
     const who = e.type === "signoff" ? (e.coveredBy ? `${e.coveredBy} (covering ${e.kid})` : e.kid) : e.kid ? `${e.by} (for ${e.kid})` : `${e.by} (cleared)`;
-    return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}</div><small>${time(e.ts)}</small>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
+    return `<div class="row"><div class="grow">✓ ${esc(who)} — ${esc(jobName(e.job).toLowerCase())}<br><small>Done ${when(R.doneAt(ev, e))}</small></div>${isParent() ? ` <button class="link" data-a="undo" data-id="${e.id}">Undo</button>` : ""}</div>`; }).join("")}</div>` : "";
   const waiting = st.filter((s) => s.load);   // put-aways still to do from loads already washed
   const clearAll = isParent() && waiting.length > 0
     ? `<div class="btns"><button class="btn outline" data-a="clear-all-loads" data-loads="${waiting.map((s) => s.load).join(",")}">Clear ${waiting.length === 1 ? "the waiting put-away" : `all ${waiting.length} waiting put-aways`}</button></div>
        <small>Clearing isn’t anyone’s turn — use it for loads that are already put away or shouldn’t count.</small>` : "";
   return `<p class="note">Each load has its own washer and its own putter-away. Once the washing is signed off, the next load starts with the next people on the ladder.</p>
-    ${clearAll}${st.map(roleView).join("")}${doneList}`;
+    ${st.map(roleView).join("")}${doneList}${clearAll}`;
 }
 
 function extraView(ev, day) {
@@ -462,10 +463,13 @@ function leaveView() {
 
 // ---------- log ----------
 function describe(e) {
+  // Signed off on a later day than it was done: say when the sign-off happened too.
+  const done = R.doneAt(S.events, e);
+  const late = R.dateKey(new Date(done)) !== R.dateKey(new Date(e.ts)) ? ` on ${when(e.ts)}` : "";
   switch (e.type) {
     case "signoff": return e.coveredBy ? [e.kid, `${jobName(e.job)} — on leave, covered by ${e.coveredBy} (owes a turn), signed off by ${e.by}`]
-      : e.payback ? [e.kid, `${jobName(e.job)} — paid back a turn from leave${e.for ? `, ${e.for}’s night off` : ""}, signed off by ${e.by}`]
-      : [e.kid, `${jobName(e.job)} — signed off by ${e.by}`];
+      : e.payback ? [e.kid, `${jobName(e.job)} — paid back a turn from leave${e.for ? `, ${e.for}’s night off` : ""}, signed off by ${e.by}${late}`]
+      : [e.kid, `${jobName(e.job)} — signed off by ${e.by}${late}`];
     case "plant_buy": return [e.kid, `Bought a ${((PLANTS.find((x) => x.id === e.plant) || {}).name || "plant").toLowerCase()} for their pet`];
     case "parentdid": return [e.by, e.kid ? `${jobName(e.job)} — ${e.kid}’s turn, they stay next` : `Cleared a waiting put-away`];
     case "cooked": return [e.kid, "Cooked dinner"];
@@ -505,7 +509,7 @@ function logView() {
     return `<section class="card log-day"><button class="log-head" data-a="log-toggle" data-d="${g.date}" data-open="${o ? 1 : 0}" aria-expanded="${o}">
       <span class="h">${esc(label(g.date))}</span><small>${g.rows.length} entr${g.rows.length === 1 ? "y" : "ies"}</small><span class="log-arrow" aria-hidden="true">${o ? "▾" : "▸"}</span></button>
     ${o ? `<div class="panel">${g.rows.map((e) => { const [who, what] = describe(e);
-      return `<div class="logrow"><div class="grow"><b>${esc(who)}</b><br>${esc(what)}</div><time>${time(e.ts)}</time></div>`; }).join("")}</div>` : ""}</section>`; }).join("")
+      return `<div class="logrow"><div class="grow"><b>${esc(who)}</b><br>${esc(what)}</div><time>${time(R.doneAt(S.events, e))}</time></div>`; }).join("")}</div>` : ""}</section>`; }).join("")
     || `<section class="card"><h2 class="h">Nothing yet</h2><p class="note">Every job signed off shows up here.</p></section>`}</main>`;
 }
 

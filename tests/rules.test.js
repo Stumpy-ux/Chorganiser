@@ -665,6 +665,20 @@ test("owed list: says which turns are owed, and a payback clears the oldest for 
   assert.deepEqual(R.owedList(ev, "Ben"), []);
 });
 
+test("a job signed off late keeps the day it was done", () => {
+  const claim = S_({ type: "done_claim", kid: "Emma", job: "wash", by: "Emma" }, "2026-12-15", 23);
+  const off = S_({ type: "signoff", kid: "Emma", job: "wash" }, "2026-12-17", 20);
+  const direct = S_({ type: "signoff", kid: "Emma", job: "wash" }, "2026-12-18", 20);
+  const ev = [reset(), claim, off, direct];
+  assert.equal(R.doneAt(ev, off), claim.ts);
+  assert.equal(R.doneAt(ev, direct), direct.ts, "an old tap isn't reused for the next load");
+  const g = R.logGroups(ev, "2026-12-18");
+  assert.ok(g.find((x) => x.date === "2026-12-15").rows.includes(off));
+  assert.ok(!g.find((x) => x.date === "2026-12-17"));
+  assert.equal(R.jobStatus(ev.slice(0, 3), "2026-12-17").find((s) => s.load).washedAt, claim.ts);
+  assert.deepEqual(R.ladder(ev.filter((e) => e !== claim), "wash"), R.ladder(ev, "wash"), "ladder not touched");
+});
+
 test("payback turn counts for whoever was due, not the payer", () => {
   const ev = [reset(), S_({ type: "signoff", kid: "Holly", job: "wash", payback: true, for: "Ben" }, "2026-12-14")];
   assert.equal(R.ladder(ev, "wash").at(-1), "Ben");
